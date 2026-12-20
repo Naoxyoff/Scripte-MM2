@@ -5437,7 +5437,7 @@ flyControl.farm = {
 	mode = "glisse",
 	delaiTp = 350,
 	hauteur = "sous",
-	margeVerticale = 35,
+	margeVerticale = 12,
 	eviterMurder = valeurConfig("eviterMurderFarm", true),
 	eviterFarmeurs = valeurConfig("eviterFarmeursFarm", true),
 	flingFin = valeurConfig("flingFinOn", false),
@@ -5894,8 +5894,8 @@ local function recoltable(p)
 	if avaitTI[p] and touchTransmitterPresent[p] ~= true then return false end
 	return true
 end
-local HAUTEUR_LIBRE = 14
-local PORTEE_SOUTIEN = 14
+local HAUTEUR_LIBRE = 5
+local PORTEE_SOUTIEN = 8
 local FACTEUR_VERTICAL = 2.5
 local DUREE_SOUTIEN_OK, DUREE_SOUTIEN_KO = 20, 4
 local DUREE_INSTABLE = 4
@@ -6275,6 +6275,7 @@ local function figerAnimations(perso, h)
 		end
 	end)
 end
+local rayonSolide, posePropre
 local function entrerFarm(r, h)
 	if enFarm then return end
 	if h then
@@ -6295,9 +6296,14 @@ local function entrerFarm(r, h)
 		noclipParFarm = true
 		flyControl.activerNoclip(true, true)
 	end
-	referenceY = r.Position.Y
+	local okPose, pose = pcall(posePropre, r)
+	referenceY = (okPose and pose) and pose.Position.Y or r.Position.Y
 	referenceCFrame = r.CFrame
 	r.Anchored = false
+	pcall(function()
+		r.AssemblyLinearVelocity = Vector3.zero
+		r.AssemblyAngularVelocity = Vector3.zero
+	end)
 	pcall(function()
 		h.AutoRotate = false
 		h.PlatformStand = true
@@ -6307,7 +6313,7 @@ local function entrerFarm(r, h)
 	end)
 	creerMaintien(r)
 end
-local function rayonSolide(origine, direction, params)
+function rayonSolide(origine, direction, params)
 	local exclusions = params.FilterDescendantsInstances
 	for _ = 1, 6 do
 		local hit = workspace:Raycast(origine, direction, params)
@@ -6318,7 +6324,7 @@ local function rayonSolide(origine, direction, params)
 	end
 	return nil
 end
-local function posePropre(r)
+function posePropre(r)
 	local pos = r.Position
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -6728,6 +6734,7 @@ local function pas(dt)
 	end
 	if not engage then
 		perduDepuis = nil
+		farmCfg.attenteAtt, farmCfg.atterriDepuis = nil, nil
 		if enFarm then
 			if t - dernierArretConsigne > 3 then
 				dernierArretConsigne = t
@@ -6763,6 +6770,20 @@ local function pas(dt)
 		return
 	end
 	if not enFarm then
+		-- Après le TP serveur au début de la manche, on laisse le personnage retomber
+		-- et se poser normalement avant de prendre le contrôle.
+		farmCfg.attenteAtt = farmCfg.attenteAtt or t
+		if h.FloorMaterial ~= Enum.Material.Air then
+			farmCfg.atterriDepuis = farmCfg.atterriDepuis or t
+		else
+			farmCfg.atterriDepuis = nil
+		end
+		local pose = farmCfg.atterriDepuis ~= nil and (t - farmCfg.atterriDepuis) >= 0.4
+		if not pose and (t - farmCfg.attenteAtt) < 4 then
+			etatTexte = "Atterrissage sur la map"
+			return
+		end
+		farmCfg.attenteAtt, farmCfg.atterriDepuis = nil, nil
 		entrerFarm(r, h)
 		derniereRecolte = t
 		aFarme = true
