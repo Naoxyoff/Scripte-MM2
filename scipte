@@ -5437,7 +5437,8 @@ flyControl.farm = {
 	mode = "glisse",
 	delaiTp = 350,
 	hauteur = "sous",
-	margeVerticale = 12,
+	margeVerticale = 35,
+	essais = setmetatable({}, { __mode = "k" }),
 	eviterMurder = valeurConfig("eviterMurderFarm", true),
 	eviterFarmeurs = valeurConfig("eviterFarmeursFarm", true),
 	flingFin = valeurConfig("flingFinOn", false),
@@ -5678,7 +5679,8 @@ local function carteChoix(nom, note, options, defaut, rappel)
 	rafraichir()
 end
 local MOTS_PIECE = { "coin", "candy", "snowflake", "flake", "flocon" }
-local MOTS_EXCLUS = { "gun", "knife", "couteau", "pistolet", "tool", "display", "hitbox", "visual" }
+local MOTS_EXCLUS = { "gun", "knife", "couteau", "pistolet", "tool", "display", "hitbox", "visual",
+	"effect", "emit", "particle", "weather", "snowfall", "snowball", "snowman", "decor" }
 local TAILLE_MAX_PIECE = 6
 local MAX_INDEX = 1000
 local piecesConnues, piecesListe, avaitTI = {}, {}, {}
@@ -5708,10 +5710,15 @@ local function estPiece(obj)
 	if obj.Transparency >= 0.98 and not obj:FindFirstChildOfClass("TouchTransmitter") then return false end
 	local s = obj.Size
 	if math.max(s.X, s.Y, s.Z) > TAILLE_MAX_PIECE then return false end
-	if nomValide(obj.Name) then return true end
 	local parent = obj.Parent
-	if parent and parent ~= workspace and parent:IsA("Model") and nomValide(parent.Name) then return true end
-	return false
+	local modele = (parent and parent ~= workspace and parent:IsA("Model")) and parent or nil
+	if not (nomValide(obj.Name) or (modele and nomValide(modele.Name))) then return false end
+	-- Les flocons décoratifs (neige en l'air, déco de la map) ne sont pas ramassables :
+	-- un flocon n'est une cible que s'il possède un TouchTransmitter, comme une vraie pièce.
+	local classique = string.find(string.lower(obj.Name), "coin", 1, true) or string.find(string.lower(obj.Name), "candy", 1, true)
+		or (modele and (string.find(string.lower(modele.Name), "coin", 1, true) or string.find(string.lower(modele.Name), "candy", 1, true)))
+	if not classique and not obj:FindFirstChildOfClass("TouchTransmitter") then return false end
+	return true
 end
 local function ajouterPiece(obj)
 	if piecesConnues[obj] then
@@ -5894,8 +5901,8 @@ local function recoltable(p)
 	if avaitTI[p] and touchTransmitterPresent[p] ~= true then return false end
 	return true
 end
-local HAUTEUR_LIBRE = 5
-local PORTEE_SOUTIEN = 8
+local HAUTEUR_LIBRE = 14
+local PORTEE_SOUTIEN = 14
 local FACTEUR_VERTICAL = 2.5
 local DUREE_SOUTIEN_OK, DUREE_SOUTIEN_KO = 20, 4
 local DUREE_INSTABLE = 4
@@ -5919,10 +5926,26 @@ local function nouveauBudgetSoutien()
 	budgetSoutien = PIECES_PAR_PASSE
 	personnagesPasseAJour = false
 end
-local function solSousPoint(origine, exclusions)
+-- Un flocon (ni coin ni candy) n'est valable que posé près du sol : ceux qui flottent
+-- en hauteur (neige, déco, effets) font monter le personnage hors de la map.
+farmCfg.cacheFlocon = setmetatable({}, { __mode = "k" })
+farmCfg.estFlocon = function(p)
+	local c = farmCfg.cacheFlocon[p]
+	if c ~= nil then return c end
+	local function classique(nom)
+		local n = string.lower(nom)
+		return string.find(n, "coin", 1, true) ~= nil or string.find(n, "candy", 1, true) ~= nil
+	end
+	local parent = p.Parent
+	local nomParent = (parent and parent ~= workspace) and parent.Name or ""
+	local r = not classique(p.Name) and not classique(nomParent)
+	farmCfg.cacheFlocon[p] = r
+	return r
+end
+local function solSousPoint(origine, exclusions, portee)
 	PARAMS_SOUTIEN.FilterDescendantsInstances = exclusions
 	for _ = 1, 5 do
-		local hit = workspace:Raycast(origine, Vector3.new(0, -(PORTEE_SOUTIEN + 1.5), 0), PARAMS_SOUTIEN)
+		local hit = workspace:Raycast(origine, Vector3.new(0, -((portee or PORTEE_SOUTIEN) + 1.5), 0), PARAMS_SOUTIEN)
 		if not hit then return false end
 		if hit.Instance.CanCollide then return true end
 		exclusions[#exclusions + 1] = hit.Instance
@@ -5950,7 +5973,7 @@ local function pieceSoutenue(p, t)
 	local base = p.Position + Vector3.new(0, 1.5, 0)
 	local ok = false
 	for i = 1, #OFFSETS_SOUTIEN do
-		if solSousPoint(base + OFFSETS_SOUTIEN[i], ex) then ok = true break end
+		if solSousPoint(base + OFFSETS_SOUTIEN[i], ex, farmCfg.estFlocon(p) and 4 or PORTEE_SOUTIEN) then ok = true break end
 	end
 	soutienCache[p] = { ok = ok, fin = t + (ok and DUREE_SOUTIEN_OK or DUREE_SOUTIEN_KO) }
 	return ok
@@ -5968,7 +5991,7 @@ local function pieceAccessible(p, t, calculer, pp)
 	end
 	local fin = instableJusqua[p]
 	if fin and fin > t then return false end
-	if math.abs(pp.Y - referenceY) <= HAUTEUR_LIBRE then return true end
+	if not farmCfg.estFlocon(p) and math.abs(pp.Y - referenceY) <= HAUTEUR_LIBRE then return true end
 	if calculer then return pieceSoutenue(p, t) end
 	local c = soutienCache[p]
 	if c and t < c.fin then return c.ok end
@@ -6474,7 +6497,7 @@ local vuLobbyApresFin = false
 local prochainVerifSacPlein = 0
 local resetEffectue = false
 local pauseStallJusqua, derniereRecolte = 0, 0
-local DELAI_SANS_RECOLTE = 25
+local DELAI_SANS_RECOLTE = 15
 local DELAI_MURDER_ABSENT = 2.5
 local function nouvelleManche()
 	murderVu, tMurderAbsent = false, nil
@@ -6490,6 +6513,7 @@ local function nouvelleManche()
 	etatResetSac.resetFait = false
 	echecs = 0
 	table.clear(abandonnees)
+	table.clear(farmCfg.essais)
 	table.clear(soutienCache)
 	table.clear(derniereVue)
 	table.clear(instableJusqua)
@@ -6720,7 +6744,7 @@ local function pas(dt)
 	if restantes < restantesAvant then derniereRecolte = t end
 	restantesAvant = restantes
 	if enFarm and t - derniereRecolte > DELAI_SANS_RECOLTE then
-		pauseStallJusqua = t + 25
+		pauseStallJusqua = t + 6
 		derniereRecolte = t
 	end
 	local engage = restantes > 0 and not auLobby and distanceMin <= RAYON_ENGAGE and not sacPlein and not mort and not horsManche
@@ -6739,7 +6763,7 @@ local function pas(dt)
 			if t - dernierArretConsigne > 3 then
 				dernierArretConsigne = t
 				local raison = (sacPlein and "sac plein") or (mort and "éliminé") or (horsManche and "hors manche (téléporté)") or (auLobby and "lobby")
-					or (latchFinManche and "fin de manche") or (t < pauseStallJusqua and "aucune pièce récoltée depuis 25 s")
+					or (latchFinManche and "fin de manche") or (t < pauseStallJusqua and "aucune pièce récoltée depuis 15 s")
 					or (restantes == 0 and "plus de pièces") or (finManche and "murder absent")
 					or "pièces trop loin"
 				DIAG.consigner("Farm en pause : " .. raison)
@@ -6893,7 +6917,11 @@ local function pas(dt)
 		end
 		if tempsContact >= DUREE_CONTACT then
 			local connaissaitTI = avaitTI[cible]
-			abandonnees[cible] = t + 0.45
+			local nbEssais = (farmCfg.essais[cible] or 0) + 1
+			farmCfg.essais[cible] = nbEssais
+			-- Après 4 contacts sans être ramassée, on laisse tomber cette pièce un moment
+			-- au lieu de tourner autour d'elle.
+			abandonnees[cible] = t + (nbEssais >= 4 and 30 or 0.45)
 			cible = choisirCible(pos, murderPos)
 			enContact = false
 			tempsContact = 0
