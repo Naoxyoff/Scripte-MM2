@@ -5437,7 +5437,7 @@ flyControl.farm = {
 	mode = "glisse",
 	delaiTp = 350,
 	hauteur = "sous",
-	margeVerticale = 14,
+	margeVerticale = 35,
 	essais = setmetatable({}, { __mode = "k" }),
 	eviterMurder = valeurConfig("eviterMurderFarm", true),
 	eviterFarmeurs = valeurConfig("eviterFarmeursFarm", true),
@@ -6896,12 +6896,6 @@ local function pas(dt)
 		return
 	end
 	dernierMouvementSansCible = t
-	-- Diagnostic : note dans Système > Centre de notifications chaque cible placée en hauteur.
-	if referenceY and farmCfg.dernierDiag ~= cible and (cible.Position.Y - referenceY) > 6 then
-		farmCfg.dernierDiag = cible
-		local chemin = string.sub(cible:GetFullName(), -110)
-		DIAG.consigner(string.format("Cible haute +%d : %s", math.floor(cible.Position.Y - referenceY + 0.5), chemin))
-	end
 	local cp = cible.Position
 	local pos = r.Position
 	local distance = (cp - pos).Magnitude
@@ -7055,6 +7049,9 @@ farmCfg.arreter = function()
 	deconnecterIndexWorkspace()
 	quitterFarm()
 end
+farmCfg.etatDiag = function()
+	return { enFarm = enFarm, referenceY = referenceY, cible = cible, maintien = maintien, enContact = enContact, etatTexte = etatTexte }
+end
 connecter(joueur.CharacterAdded, function()
 	if enFarm then quitterFarm() end
 	maintien = nil
@@ -7069,7 +7066,6 @@ interAuto = interrupteurVert("Activer l'auto farm", "Attend la manche, active le
 end)
 flyControl.inters.autoFarm = interAuto
 curseurVert("Vitesse", "Studs par seconde vers les pièces", 0, 30, farmCfg.vitesse, function(v) farmCfg.vitesse = v end)
-curseurVert("Hauteur max", "Studs max au-dessus du sol : plus bas, il reste dans la map", 4, 60, farmCfg.margeVerticale, function(v) farmCfg.margeVerticale = v end)
 interrupteurVert("Éviter le murder", "Ignore les pièces à moins de 30 studs du murder et des zombies", farmCfg.eviterMurder, function(v) farmCfg.eviterMurder = v end)
 interrupteurVert("Éviter les autres farmeurs", "Détecte les autres auto farm et prend un chemin différent", farmCfg.eviterFarmeurs, function(v) farmCfg.eviterFarmeurs = v end)
 interrupteurVert("Fling le murder à la fin", "Sac plein ou plus de pièces : fling le murder en boucle jusqu'à ce qu'il soit éjecté", farmCfg.flingFin, function(v) farmCfg.flingFin = v end)
@@ -7097,6 +7093,201 @@ lancerTache(function()
 end)
 end
 construireAutoFarm()
+;(function()
+	local pageAF = pages["Auto Farm"]
+	local farmCfg = flyControl.farm
+	local FICHIER = "tenebres_diag_montee.txt"
+	local SEUIL_HAUTEUR, SEUIL_RETOUR, SEUIL_SAUT = 8, 3, 25
+	local evenements = {}
+	local etat = { actif = false, debut = 0, maxHaut = 0, prochaineMesure = 0, prochainEchant = 0,
+		prevPos = nil, prevT = 0, prevEnFarm = false, courant = nil }
+	local zone = nil
+
+	local function rendre(e)
+		local lignes = { e.titre, e.cause, e.cible, e.physique }
+		for _, x in ipairs(e.echant) do lignes[#lignes + 1] = x end
+		if e.fin then lignes[#lignes + 1] = e.fin end
+		return table.concat(lignes, "\n")
+	end
+	local function toutLeTexte()
+		local parts = {
+			"=== Diagnostic montée Les Ténèbres ===",
+			"Manche : " .. tostring(infoManche) .. " | Murder : " .. tostring(infoMurder),
+		}
+		for i, e in ipairs(evenements) do parts[#parts + 1] = "#" .. i .. "\n" .. rendre(e) end
+		return table.concat(parts, "\n\n")
+	end
+	local function majAffichage()
+		if zone and zone.Parent then
+			if #evenements == 0 then
+				zone.Text = "Aucune montée détectée pour l'instant. Farme normalement : dès que ton personnage monte de plus de "
+					.. SEUIL_HAUTEUR .. " studs, la cause s'affiche ici."
+			else
+				local morceaux = {}
+				for i = math.max(1, #evenements - 1), #evenements do
+					morceaux[#morceaux + 1] = "#" .. i .. "\n" .. rendre(evenements[i])
+				end
+				zone.Text = table.concat(morceaux, "\n\n")
+			end
+		end
+	end
+	local function sauvegarder()
+		pcall(function()
+			if type(writefile) == "function" then writefile(FICHIER, toutLeTexte()) end
+		end)
+	end
+	local function solSous(pos)
+		local ex = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p.Character then ex[#ex + 1] = p.Character end
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = ex
+		for _ = 1, 8 do
+			local hit = workspace:Raycast(pos, Vector3.new(0, -2000, 0), params)
+			if not hit then return nil, nil end
+			if hit.Instance.CanCollide then return hit.Position.Y, hit.Instance end
+			ex[#ex + 1] = hit.Instance
+			params.FilterDescendantsInstances = ex
+		end
+		return nil, nil
+	end
+	local function descCible(c, pos)
+		if not c or not c.Parent then return "Cible : aucune" end
+		local tt = c:FindFirstChildOfClass("TouchTransmitter") ~= nil
+		local s = c.Size
+		return string.format("Cible : %s [%s] | %+d vs toi | taille %.1fx%.1fx%.1f | TouchTransmitter:%s | Collide:%s | Transp:%.2f | Ancrée:%s",
+			string.sub(c:GetFullName(), -95), c.ClassName, math.floor(c.Position.Y - pos.Y + 0.5),
+			s.X, s.Y, s.Z, tt and "oui" or "non", c.CanCollide and "oui" or "non", c.Transparency, c.Anchored and "oui" or "non")
+	end
+
+	section(pageAF, "Diagnostic de la montée")
+	local carteDiag = carte(pageAF, 330)
+	zone = texte(carteDiag, {
+		Size = UDim2.new(1, -24, 1, -62), Position = UDim2.fromOffset(12, 8),
+		Text = "", TextColor3 = COL.MUET, TextSize = 10, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	local function boutonDiag(libelle, x, action)
+		local b = creer("TextButton", {
+			Size = UDim2.fromOffset(100, 28), Position = UDim2.new(0, x, 1, -40),
+			BackgroundColor3 = COL.VIOLET, Text = libelle, TextColor3 = COL.BLANC,
+			Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
+		}, carteDiag)
+		coins(b, 8)
+		connecter(b.Activated, action)
+	end
+	boutonDiag("COPIER", 16, function()
+		local ok = false
+		if type(setclipboard) == "function" then ok = pcall(setclipboard, toutLeTexte()) end
+		if notifierInterface then
+			notifierInterface(ok and "Diagnostic copié : colle-le dans le chat" or "Copie impossible : ouvre le fichier tenebres_diag_montee.txt",
+				ok and COL.VERT or COL.ORANGE, "diag_copie_" .. tostring(os.clock()))
+		end
+	end)
+	boutonDiag("EFFACER", 124, function()
+		table.clear(evenements)
+		etat.courant, etat.actif = nil, false
+		majAffichage()
+		sauvegarder()
+	end)
+	majAffichage()
+
+	local function ouvrirEvenement(t, r, st, haut, saut, hSol, solInst)
+		local pos = r.Position
+		local cmd = (st.maintien and st.maintien.Parent) and st.maintien.Velocity or Vector3.zero
+		local vel = r.AssemblyLinearVelocity
+		local cible = st.cible
+		local cause
+		if saut > SEUIL_SAUT then
+			cause = string.format("CAUSE : TÉLÉPORTATION. La position a changé de %d studs d'un coup (serveur ou autre script), ce n'est pas le farm qui t'a fait monter.", math.floor(saut))
+		elseif cible and cible.Parent and (cible.Position.Y - pos.Y) > 1.5 and cmd.Y > 1 then
+			cause = string.format("CAUSE : POURSUITE D'UNE CIBLE EN HAUTEUR. Le farm vise un objet à +%d studs au-dessus de toi (voir ci-dessous).", math.floor(cible.Position.Y - pos.Y + 0.5))
+		elseif not cible and cmd.Y > 1 then
+			cause = "CAUSE : INERTIE. Plus de cible, mais le farm continue dans la dernière direction (vers le haut)."
+		elseif vel.Y - cmd.Y > 25 then
+			cause = string.format("CAUSE : POUSSÉE EXTERNE. Vitesse réelle Y=%d alors que le farm commande Y=%d (physique ou serveur).", math.floor(vel.Y), math.floor(cmd.Y))
+		else
+			cause = "CAUSE : INDÉTERMINÉE (regarde les détails)."
+		end
+		local e = {
+			titre = string.format("[%s] MONTÉE : +%d au-dessus du départ | %s du sol",
+				os.date("%H:%M:%S"), math.floor(haut + 0.5), hSol and ("+" .. math.floor(pos.Y - hSol + 0.5)) or "AUCUN SOL SOUS TOI (hors map)"),
+			cause = cause,
+			cible = descCible(cible, pos),
+			physique = string.format("Vitesse commandée (%d,%d,%d) | réelle (%d,%d,%d) | état %s | contact:%s | fling:%s | TP récent:%s | farm : %s",
+				math.floor(cmd.X), math.floor(cmd.Y), math.floor(cmd.Z), math.floor(vel.X), math.floor(vel.Y), math.floor(vel.Z),
+				humanoide and tostring(humanoide:GetState()):gsub("Enum.HumanoidStateType.", "") or "?",
+				st.enContact and "oui" or "non", flingActif and "oui" or "non",
+				(os.clock() - (flyControl.tpDernier or -100)) < 5 and "oui" or "non", tostring(st.etatTexte)),
+			echant = {},
+		}
+		if solInst then e.physique = e.physique .. " | sol : " .. string.sub(solInst:GetFullName(), -60) end
+		evenements[#evenements + 1] = e
+		while #evenements > 15 do table.remove(evenements, 1) end
+		etat.courant, etat.actif, etat.debut, etat.maxHaut = e, true, t, haut
+		etat.prochainEchant = t + 0.3
+		if DIAG and DIAG.consigner then pcall(DIAG.consigner, "Montée +" .. math.floor(haut + 0.5) .. " : " .. string.sub(cause, 8, 70)) end
+		majAffichage()
+		sauvegarder()
+	end
+
+	connecter(RunService.Heartbeat, function()
+		if fermee then return end
+		local t = os.clock()
+		if t < etat.prochaineMesure then return end
+		etat.prochaineMesure = t + 0.1
+		local r = racine
+		if not r or not r.Parent then etat.prevPos = nil return end
+		local st = farmCfg.etatDiag and farmCfg.etatDiag()
+		if not st then return end
+		local pos = r.Position
+		local saut = 0
+		if etat.prevPos and t - etat.prevT < 0.35 then saut = (pos - etat.prevPos).Magnitude end
+		etat.prevPos, etat.prevT = pos, t
+		local enFarmMaintenant = st.enFarm == true and st.referenceY ~= nil
+		if not enFarmMaintenant then
+			if etat.prevEnFarm and saut > SEUIL_SAUT and not etat.actif then
+				local fausse = { enFarm = true, referenceY = pos.Y, cible = nil, maintien = nil, enContact = false, etatTexte = "sortie du farm" }
+				ouvrirEvenement(t, r, fausse, 0, saut, nil, nil)
+				if etat.courant then etat.courant.cause = string.format("CAUSE : SORTIE DU FARM. Repositionnement de %d studs au moment où le farm s'arrête.", math.floor(saut)) end
+				etat.actif = false
+				majAffichage()
+			end
+			etat.prevEnFarm = false
+			return
+		end
+		etat.prevEnFarm = true
+		local haut = pos.Y - st.referenceY
+		if not etat.actif then
+			if haut > SEUIL_HAUTEUR or saut > SEUIL_SAUT then
+				local hSol, solInst = solSous(pos)
+				ouvrirEvenement(t, r, st, haut, saut, hSol, solInst)
+			end
+		else
+			if haut > etat.maxHaut then etat.maxHaut = haut end
+			local e = etat.courant
+			if e and t >= etat.prochainEchant and #e.echant < 6 then
+				etat.prochainEchant = t + 0.3
+				local cmd = (st.maintien and st.maintien.Parent) and st.maintien.Velocity or Vector3.zero
+				local c = st.cible
+				e.echant[#e.echant + 1] = string.format("  t+%.1fs : +%d du départ | cmd Y=%d réel Y=%d | cible %s",
+					t - etat.debut, math.floor(haut + 0.5), math.floor(cmd.Y), math.floor(r.AssemblyLinearVelocity.Y),
+					(c and c.Parent) and string.sub(c.Name, 1, 24) .. (" (" .. math.floor(c.Position.Y - pos.Y + 0.5) .. ")") or "aucune")
+				majAffichage()
+			end
+			if haut < SEUIL_RETOUR or t - etat.debut > 60 then
+				if e then
+					e.fin = string.format("  Retour au niveau normal après %.1fs (hauteur max atteinte : +%d)", t - etat.debut, math.floor(etat.maxHaut + 0.5))
+				end
+				etat.actif, etat.courant = false, nil
+				majAffichage()
+				sauvegarder()
+			end
+		end
+	end)
+end)()
 local function construireExtras()
 section(pages["Avatar"], "Effets d'avatar")
 interrupteur(pages["Avatar"], "Tourbillon", "Ton personnage tourne sur lui-même", false, function(v)
