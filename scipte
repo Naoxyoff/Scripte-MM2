@@ -5437,7 +5437,7 @@ flyControl.farm = {
 	mode = "glisse",
 	delaiTp = 350,
 	hauteur = "sous",
-	margeVerticale = 35,
+	margeVerticale = 14,
 	essais = setmetatable({}, { __mode = "k" }),
 	eviterMurder = valeurConfig("eviterMurderFarm", true),
 	eviterFarmeurs = valeurConfig("eviterFarmeursFarm", true),
@@ -6896,6 +6896,12 @@ local function pas(dt)
 		return
 	end
 	dernierMouvementSansCible = t
+	-- Diagnostic : note dans Système > Centre de notifications chaque cible placée en hauteur.
+	if referenceY and farmCfg.dernierDiag ~= cible and (cible.Position.Y - referenceY) > 6 then
+		farmCfg.dernierDiag = cible
+		local chemin = string.sub(cible:GetFullName(), -110)
+		DIAG.consigner(string.format("Cible haute +%d : %s", math.floor(cible.Position.Y - referenceY + 0.5), chemin))
+	end
 	local cp = cible.Position
 	local pos = r.Position
 	local distance = (cp - pos).Magnitude
@@ -7063,6 +7069,7 @@ interAuto = interrupteurVert("Activer l'auto farm", "Attend la manche, active le
 end)
 flyControl.inters.autoFarm = interAuto
 curseurVert("Vitesse", "Studs par seconde vers les pièces", 0, 30, farmCfg.vitesse, function(v) farmCfg.vitesse = v end)
+curseurVert("Hauteur max", "Studs max au-dessus du sol : plus bas, il reste dans la map", 4, 60, farmCfg.margeVerticale, function(v) farmCfg.margeVerticale = v end)
 interrupteurVert("Éviter le murder", "Ignore les pièces à moins de 30 studs du murder et des zombies", farmCfg.eviterMurder, function(v) farmCfg.eviterMurder = v end)
 interrupteurVert("Éviter les autres farmeurs", "Détecte les autres auto farm et prend un chemin différent", farmCfg.eviterFarmeurs, function(v) farmCfg.eviterFarmeurs = v end)
 interrupteurVert("Fling le murder à la fin", "Sac plein ou plus de pièces : fling le murder en boucle jusqu'à ce qu'il soit éjecté", farmCfg.flingFin, function(v) farmCfg.flingFin = v end)
