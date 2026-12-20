@@ -1513,7 +1513,8 @@ do
 		local nomEvt = string.lower(o.Name)
 		local finManche = string.find(nomEvt, "roundend", 1, true) or string.find(nomEvt, "endround", 1, true)
 			or string.find(nomEvt, "winner", 1, true) or string.find(nomEvt, "gameover", 1, true)
-		local pieceRemote = (string.find(nomEvt, "coin", 1, true) or string.find(nomEvt, "candy", 1, true))
+		local pieceRemote = (string.find(nomEvt, "coin", 1, true) or string.find(nomEvt, "candy", 1, true)
+			or string.find(nomEvt, "snowflake", 1, true) or string.find(nomEvt, "flake", 1, true))
 			and string.find(nomEvt, "collect", 1, true)
 		pcall(function()
 			connecter(o.OnClientEvent, function(...)
@@ -5676,7 +5677,7 @@ local function carteChoix(nom, note, options, defaut, rappel)
 	end
 	rafraichir()
 end
-local MOTS_PIECE = { "coin", "candy" }
+local MOTS_PIECE = { "coin", "candy", "snowflake", "flake", "flocon" }
 local MOTS_EXCLUS = { "gun", "knife", "couteau", "pistolet", "tool", "display", "hitbox", "visual" }
 local TAILLE_MAX_PIECE = 6
 local MAX_INDEX = 1000
@@ -5736,6 +5737,7 @@ local function ajouterPiece(obj)
 end
 local function nomPieceRapide(nom)
 	return string.find(nom, "[Cc][Oo][Ii][Nn]") ~= nil or string.find(nom, "[Cc][Aa][Nn][Dd][Yy]") ~= nil
+		or string.find(nom, "[Ff][Ll][Aa][Kk][Ee]") ~= nil or string.find(nom, "[Ff][Ll][Oo][Cc][Oo][Nn]") ~= nil
 end
 local function candidatPiece(obj)
 	if nomPieceRapide(obj.Name) then return true end
