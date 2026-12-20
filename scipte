@@ -5713,11 +5713,20 @@ local function estPiece(obj)
 	local parent = obj.Parent
 	local modele = (parent and parent ~= workspace and parent:IsA("Model")) and parent or nil
 	if not (nomValide(obj.Name) or (modele and nomValide(modele.Name))) then return false end
-	-- Les flocons décoratifs (neige en l'air, déco de la map) ne sont pas ramassables :
-	-- un flocon n'est une cible que s'il possède un TouchTransmitter, comme une vraie pièce.
-	local classique = string.find(string.lower(obj.Name), "coin", 1, true) or string.find(string.lower(obj.Name), "candy", 1, true)
-		or (modele and (string.find(string.lower(modele.Name), "coin", 1, true) or string.find(string.lower(modele.Name), "candy", 1, true)))
-	if not classique and not obj:FindFirstChildOfClass("TouchTransmitter") then return false end
+	-- Décor (bonbons, canes, flocons de déco) : un objet n'est une vraie pièce que s'il est
+	-- ramassable (TouchTransmitter) ou rangé dans le conteneur de pièces de la map.
+	-- Seul le nom "coin" reste accepté tel quel, comme avant.
+	local function nomCoin(nom) return string.find(string.lower(nom), "coin", 1, true) ~= nil end
+	local coinNom = nomCoin(obj.Name) or (modele ~= nil and nomCoin(modele.Name))
+	if not coinNom then
+		local dansConteneur = false
+		local anc = obj.Parent
+		while anc and anc ~= workspace do
+			if string.find(string.lower(anc.Name), "coincontainer", 1, true) then dansConteneur = true break end
+			anc = anc.Parent
+		end
+		if not dansConteneur and not obj:FindFirstChildOfClass("TouchTransmitter") then return false end
+	end
 	return true
 end
 local function ajouterPiece(obj)
