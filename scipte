@@ -5453,7 +5453,7 @@ local GRIS_PISTE = Color3.fromRGB(60, 60, 60)
 local BLEU_PISTE = Color3.fromRGB(255, 20, 50)
 local JAUNE_PIECE = Color3.fromRGB(255, 255, 255)
 local DISTANCE_CONTACT = 5
-local DUREE_CONTACT = 0.20
+local DUREE_CONTACT = 0.12
 local RAYON_LOBBY = 80
 local RAYON_ENGAGE = 1000
 local PROFONDEUR_SOUS_PIECE = 1
@@ -5462,7 +5462,7 @@ local ECHECS_SAC_PLEIN = 8
 local GRACE_PERTE = 1.5
 local COOLDOWN_RESET = 45
 local DELAI_ABANDON = 3
-local ACCEL = 220
+local ACCEL = 400
 local GAIN_HYSTERESIS = 0.65
 local INTERVALLE_RECHECK = 0.10
 local INTERVALLE_TOUCH = 0.03
@@ -5911,13 +5911,13 @@ local function recoltable(p)
 	return true
 end
 local HAUTEUR_LIBRE = 14
-local PORTEE_SOUTIEN = 14
+local PORTEE_SOUTIEN = 4
 local FACTEUR_VERTICAL = 2.5
 local DUREE_SOUTIEN_OK, DUREE_SOUTIEN_KO = 20, 4
 local DUREE_INSTABLE = 4
 local VITESSE_PIECE_MOBILE = 3
 local DEPLACEMENT_PIECE_MOBILE = 3
-local PIECES_PAR_PASSE = 4
+local PIECES_PAR_PASSE = 8
 local PARAMS_SOUTIEN = RaycastParams.new()
 PARAMS_SOUTIEN.FilterType = Enum.RaycastFilterType.Exclude
 PARAMS_SOUTIEN.IgnoreWater = true
@@ -5937,6 +5937,22 @@ local function nouveauBudgetSoutien()
 end
 -- Un flocon (ni coin ni candy) n'est valable que posé près du sol : ceux qui flottent
 -- en hauteur (neige, déco, effets) font monter le personnage hors de la map.
+-- Niveau de travail : le farm ne vise QUE les pièces situées à ce nombre de studs (au plus)
+-- au-dessus ou en dessous du personnage. Il ne monte donc plus jamais vers un autre étage / un toit.
+farmCfg.niveau = 7
+-- Garde-fou "montée dans le vide" : si 2 pièces d'un autre étage de suite ne se ramassent pas
+-- (pièce fantôme), le farm arrête de changer d'étage pendant 45 s, puis réessaie.
+farmCfg.autreEtage = setmetatable({}, { __mode = "k" })
+farmCfg.etageEchecs, farmCfg.etageBloque = 0, 0
+farmCfg.echecEtage = function(piece, t)
+	if not farmCfg.autreEtage[piece] then return end
+	farmCfg.autreEtage[piece] = nil
+	farmCfg.etageEchecs = farmCfg.etageEchecs + 1
+	if farmCfg.etageEchecs >= 2 then
+		farmCfg.etageEchecs = 0
+		farmCfg.etageBloque = t + 45
+	end
+end
 farmCfg.cacheFlocon = setmetatable({}, { __mode = "k" })
 farmCfg.estFlocon = function(p)
 	local c = farmCfg.cacheFlocon[p]
@@ -6000,7 +6016,7 @@ local function pieceAccessible(p, t, calculer, pp)
 	end
 	local fin = instableJusqua[p]
 	if fin and fin > t then return false end
-	if not farmCfg.estFlocon(p) and math.abs(pp.Y - referenceY) <= HAUTEUR_LIBRE then return true end
+	-- Aucune dispense : une pièce doit toujours reposer sur un sol ou une plateforme (4 studs max dessous).
 	if calculer then return pieceSoutenue(p, t) end
 	local c = soutienCache[p]
 	if c and t < c.fin then return c.ok end
@@ -6012,11 +6028,12 @@ end
 local function analyser(position)
 	local n, dMinCarre = 0, math.huge
 	local tAnalyse = os.clock()
+	nouveauBudgetSoutien()
 	for i = 1, #piecesListe do
 		local p = piecesListe[i]
 		if recoltable(p) then
 			local pp = p.Position
-			if pieceAccessible(p, tAnalyse, false, pp) ~= false then
+			if pieceAccessible(p, tAnalyse, true, pp) ~= false then
 				n = n + 1
 				local delta = pp - position
 				local distanceCarree = delta:Dot(delta)
@@ -6170,14 +6187,36 @@ local function choisirCible(position, murderPos)
 		local p = piecesListe[i]
 		local finAbandon = abandonnees[p]
 		local enDelai = finAbandon and finAbandon > t
-		if recoltable(p) then
+		-- Pièce abandonnée (introuvable / non ramassable) : on l'ignore vraiment pendant son délai,
+		-- sinon elle passait toujours avant les autres étages et le farm n'y allait jamais.
+		local ecartee = finAbandon and (finAbandon - t) > 2
+		if not ecartee and recoltable(p) then
 			local pp = p.Position
 			if math.abs(pp.Y - referenceY) <= farmCfg.margeVerticale
+				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau)
 				and not pieceDangereuse(pp, murderPos)
 				and pieceAccessible(p, t, true, pp) == true then
 				local cout = coutDeplacement(pp - position)
+				-- Priorité au niveau où l'on se trouve : changer d'étage coûte très cher, donc
+				-- on finit les pièces de l'étage avant de monter ou descendre (plus de va-et-vient).
+				cout = cout + math.max(0, math.abs(pp.Y - position.Y) - 6) * 12
+				-- Trajectoire fluide : on favorise les pièces dans le sens où l'on avance (moins de demi-tours).
+				local dx, dz = pp.X - position.X, pp.Z - position.Z
+				local dh = math.sqrt(dx * dx + dz * dz)
+				if dh > 3 then
+					local dirH = math.sqrt(derniereDirection.X * derniereDirection.X + derniereDirection.Z * derniereDirection.Z)
+					if dirH > 0.1 then
+						local cosinus = (dx * derniereDirection.X + dz * derniereDirection.Z) / (dh * dirH)
+						cout = cout + (1 - cosinus) * math.min(dh, 20) * 0.6
+					end
+				end
 				local volee = pieceVolee(p, position, farmeurs)
 				local penalite = (enDelai and 12 or 0) + (volee and 12 or 0)
+				-- Autre étage : toujours après toutes les pièces du niveau actuel.
+				if math.abs(pp.Y - position.Y) > farmCfg.niveau then
+					penalite = penalite + 10000
+					farmCfg.autreEtage[p] = true
+				end
 				if penalite == 0 then
 					if cout < meilleurCout then
 						meilleure, meilleurCout = p, cout
@@ -6523,6 +6562,7 @@ local function nouvelleManche()
 	echecs = 0
 	table.clear(abandonnees)
 	table.clear(farmCfg.essais)
+	farmCfg.etageEchecs, farmCfg.etageBloque = 0, 0
 	table.clear(soutienCache)
 	table.clear(derniereVue)
 	table.clear(instableJusqua)
@@ -6532,6 +6572,10 @@ succes = function(piece)
 	if piece then
 		if piecesCompteesFarm[piece] then return end
 		piecesCompteesFarm[piece] = true
+		if farmCfg.autreEtage[piece] then
+			farmCfg.autreEtage[piece] = nil
+			farmCfg.etageEchecs = 0
+		end
 	end
 	recoltesManche = recoltesManche + 1
 	recolteesSession = recolteesSession + 1
@@ -6910,6 +6954,7 @@ local function pas(dt)
 		tempsSansProgres = tempsSansProgres + dt
 		if tempsSansProgres >= DELAI_BLOCAGE then
 			abandonnees[cible] = t + 5
+			farmCfg.echecEtage(cible, t)
 			cible = nil
 			enContact = false
 			tempsContact = 0
@@ -6930,7 +6975,9 @@ local function pas(dt)
 			farmCfg.essais[cible] = nbEssais
 			-- Après 4 contacts sans être ramassée, on laisse tomber cette pièce un moment
 			-- au lieu de tourner autour d'elle.
-			abandonnees[cible] = t + (nbEssais >= 4 and 30 or 0.45)
+			local seuilEssais = farmCfg.autreEtage[cible] and 2 or 4
+			abandonnees[cible] = t + (nbEssais >= seuilEssais and 30 or 0.45)
+			if nbEssais >= seuilEssais then farmCfg.echecEtage(cible, t) end
 			cible = choisirCible(pos, murderPos)
 			enContact = false
 			tempsContact = 0
@@ -6940,6 +6987,13 @@ local function pas(dt)
 	else
 		enContact = false
 		tempsContact = 0
+	end
+	-- Si la cible a changé pendant le contact, on repart de SA position (sinon la hauteur visée
+	-- pendant un instant était celle de l'ancienne pièce : à-coup vertical).
+	if cible then
+		cp = cible.Position
+		distance = (cp - pos).Magnitude
+		if cible ~= cibleRaycastSolCachee then prochainRaycastSol = 0 end
 	end
 	local visee = cp
 	if farmCfg.hauteur == "sous" then
@@ -6962,6 +7016,13 @@ local function pas(dt)
 			end
 		end
 		visee = Vector3.new(cp.X, viseeSolCachee or (cp.Y - PROFONDEUR_SOUS_PIECE), cp.Z)
+	end
+	-- Pièce en hauteur : on avance d'abord À L'HORIZONTALE (sous le sol, invisible) jusqu'à être
+	-- presque à la verticale de la pièce, puis on monte "en ascenseur" juste ce qu'il faut.
+	-- Avant, le personnage décollait de loin en ligne droite et traversait le ciel de la map.
+	if visee.Y > pos.Y + 4 then
+		local dh = math.sqrt((cp.X - pos.X) ^ 2 + (cp.Z - pos.Z) ^ 2)
+		if dh > 4 then visee = Vector3.new(visee.X, pos.Y, visee.Z) end
 	end
 	if distance <= DISTANCE_CONTACT then
 		local directionHorizontale = Vector3.new(cp.X - pos.X, 0, cp.Z - pos.Z)
@@ -7097,7 +7158,7 @@ construireAutoFarm()
 	local pageAF = pages["Auto Farm"]
 	local farmCfg = flyControl.farm
 	local FICHIER = "tenebres_diag_montee.txt"
-	local SEUIL_HAUTEUR, SEUIL_RETOUR, SEUIL_SAUT = 8, 3, 25
+	local SEUIL_HAUTEUR, SEUIL_RETOUR, SEUIL_SAUT = 4, 2, 25
 	local evenements = {}
 	local etat = { actif = false, debut = 0, maxHaut = 0, prochaineMesure = 0, prochainEchant = 0,
 		prevPos = nil, prevT = 0, prevEnFarm = false, courant = nil }
@@ -7157,7 +7218,9 @@ construireAutoFarm()
 		if not c or not c.Parent then return "Cible : aucune" end
 		local tt = c:FindFirstChildOfClass("TouchTransmitter") ~= nil
 		local s = c.Size
-		return string.format("Cible : %s [%s] | %+d vs toi | taille %.1fx%.1fx%.1f | TouchTransmitter:%s | Collide:%s | Transp:%.2f | Ancrée:%s",
+		local solC, instC = solSous(c.Position)
+		local appui = solC and string.format("sol sous la cible à %.1f studs (%s)", c.Position.Y - solC, string.sub(instC:GetFullName(), -50)) or "AUCUN SOL sous la cible (elle flotte)"
+		return appui .. "\n" .. string.format("Cible : %s [%s] | %+d vs toi | taille %.1fx%.1fx%.1f | TouchTransmitter:%s | Collide:%s | Transp:%.2f | Ancrée:%s",
 			string.sub(c:GetFullName(), -95), c.ClassName, math.floor(c.Position.Y - pos.Y + 0.5),
 			s.X, s.Y, s.Z, tt and "oui" or "non", c.CanCollide and "oui" or "non", c.Transparency, c.Anchored and "oui" or "non")
 	end
