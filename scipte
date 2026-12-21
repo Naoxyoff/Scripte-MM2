@@ -5463,7 +5463,7 @@ local GRACE_PERTE = 1.5
 local COOLDOWN_RESET = 45
 local DELAI_ABANDON = 3
 local ACCEL = 400
-local GAIN_HYSTERESIS = 0.65
+local GAIN_HYSTERESIS = 0.85
 local INTERVALLE_RECHECK = 0.10
 local INTERVALLE_TOUCH = 0.03
 local PARAMS_RAYON_SOL = RaycastParams.new()
@@ -6196,27 +6196,13 @@ local function choisirCible(position, murderPos)
 				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau)
 				and not pieceDangereuse(pp, murderPos)
 				and pieceAccessible(p, t, true, pp) == true then
-				local cout = coutDeplacement(pp - position)
-				-- Priorité au niveau où l'on se trouve : changer d'étage coûte très cher, donc
-				-- on finit les pièces de l'étage avant de monter ou descendre (plus de va-et-vient).
-				cout = cout + math.max(0, math.abs(pp.Y - position.Y) - 6) * 12
-				-- Trajectoire fluide : on favorise les pièces dans le sens où l'on avance (moins de demi-tours).
-				local dx, dz = pp.X - position.X, pp.Z - position.Z
-				local dh = math.sqrt(dx * dx + dz * dz)
-				if dh > 3 then
-					local dirH = math.sqrt(derniereDirection.X * derniereDirection.X + derniereDirection.Z * derniereDirection.Z)
-					if dirH > 0.1 then
-						local cosinus = (dx * derniereDirection.X + dz * derniereDirection.Z) / (dh * dirH)
-						cout = cout + (1 - cosinus) * math.min(dh, 20) * 0.6
-					end
-				end
+				-- Toujours la pièce la plus proche : distance réellement parcourue
+				-- (horizontale, puis verticale), sans bonus ni malus d'étage.
+				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
+				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
 				local volee = pieceVolee(p, position, farmeurs)
 				local penalite = (enDelai and 12 or 0) + (volee and 12 or 0)
-				-- Autre étage : toujours après toutes les pièces du niveau actuel.
-				if math.abs(pp.Y - position.Y) > farmCfg.niveau then
-					penalite = penalite + 10000
-					farmCfg.autreEtage[p] = true
-				end
+				if math.abs(pp.Y - position.Y) > farmCfg.niveau then farmCfg.autreEtage[p] = true end
 				if penalite == 0 then
 					if cout < meilleurCout then
 						meilleure, meilleurCout = p, cout
