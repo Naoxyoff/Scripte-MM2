@@ -5707,6 +5707,10 @@ local function dansPersonnage(obj)
 end
 local function estPiece(obj)
 	if not obj:IsA("BasePart") then return false end
+	-- Pièce déjà ramassée : le jeu la garde en réserve (attribut Collected), très haut dans le ciel.
+	if obj:GetAttribute("Collected") == true then return false end
+	-- Élément de décor soudé à une pièce (visuel, flamme...) : jamais un objet ramassable.
+	if obj:FindFirstChildOfClass("WeldConstraint") and not obj:FindFirstChildOfClass("TouchTransmitter") then return false end
 	if obj.Transparency >= 0.98 and not obj:FindFirstChildOfClass("TouchTransmitter") then return false end
 	local s = obj.Size
 	if math.max(s.X, s.Y, s.Z) > TAILLE_MAX_PIECE then return false end
@@ -5907,6 +5911,7 @@ local function compacterListe()
 end
 local function recoltable(p)
 	if not piecesConnues[p] or not p.Parent then return false end
+	if p:GetAttribute("Collected") == true then return false end
 	if avaitTI[p] and touchTransmitterPresent[p] ~= true then return false end
 	return true
 end
@@ -6033,7 +6038,8 @@ local function analyser(position)
 		local p = piecesListe[i]
 		if recoltable(p) then
 			local pp = p.Position
-			if pieceAccessible(p, tAnalyse, true, pp) ~= false then
+			pieceAccessible(p, tAnalyse, true, pp)
+			do
 				n = n + 1
 				local delta = pp - position
 				local distanceCarree = delta:Dot(delta)
@@ -6214,7 +6220,27 @@ local function choisirCible(position, murderPos)
 			end
 		end
 	end
-	return meilleure or meilleureDifferee
+	if meilleure or meilleureDifferee then
+		farmCfg.cibleSecours = nil
+		return meilleure or meilleureDifferee
+	end
+	-- Plus rien de "propre" : plutôt que de rester bloqué, on va chercher la pièce récoltable la plus
+	-- proche, même loin, sans les filtres de hauteur, d'appui, d'abandon ou de stabilité.
+	local secours, coutSecours = nil, math.huge
+	for i = 1, #piecesListe do
+		local p = piecesListe[i]
+		if recoltable(p) then
+			local pp = p.Position
+			if not pieceDangereuse(pp, murderPos)
+				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau) then
+				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
+				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
+				if cout < coutSecours then secours, coutSecours = p, cout end
+			end
+		end
+	end
+	farmCfg.cibleSecours = secours
+	return secours
 end
 local lobbyCentreCache = nil
 local prochainCalculLobby = 0
@@ -6892,7 +6918,7 @@ local function pas(dt)
 	end
 	if cible and t >= prochainRecheck then
 		nouveauBudgetSoutien()
-		if pieceAccessible(cible, t, true) == false then
+		if pieceAccessible(cible, t, true) == false and farmCfg.cibleSecours ~= cible then
 			cible = nil
 			enContact = false
 			tempsContact = 0
@@ -7149,6 +7175,7 @@ construireAutoFarm()
 	local etat = { actif = false, debut = 0, maxHaut = 0, prochaineMesure = 0, prochainEchant = 0,
 		prevPos = nil, prevT = 0, prevEnFarm = false, courant = nil }
 	local zone = nil
+	local scanTexte = nil
 
 	local function rendre(e)
 		local lignes = { e.titre, e.cause, e.cible, e.physique }
@@ -7162,6 +7189,7 @@ construireAutoFarm()
 			"Manche : " .. tostring(infoManche) .. " | Murder : " .. tostring(infoMurder),
 		}
 		for i, e in ipairs(evenements) do parts[#parts + 1] = "#" .. i .. "\n" .. rendre(e) end
+		if scanTexte then parts[#parts + 1] = scanTexte end
 		return table.concat(parts, "\n\n")
 	end
 	local function majAffichage()
@@ -7240,6 +7268,81 @@ construireAutoFarm()
 		etat.courant, etat.actif = nil, false
 		majAffichage()
 		sauvegarder()
+	end)
+	-- SCAN : photographie toutes les pièces de la map (hauteur, TouchTransmitter, enfants, visuel proche)
+	-- pour repérer ce qui distingue une vraie pièce d'une pièce fantôme.
+	local function scannerMap()
+		local joueurLocal = Players.LocalPlayer
+		local perso = joueurLocal and joueurLocal.Character
+		local r = perso and perso:FindFirstChild("HumanoidRootPart")
+		if not r then scanTexte = "=== SCAN MAP ===\nPersonnage introuvable."; return end
+		local pos = r.Position
+		local exclus = {}
+		for _, j in ipairs(Players:GetPlayers()) do
+			if j.Character then exclus[#exclus + 1] = j.Character end
+		end
+		local ov = OverlapParams.new()
+		ov.FilterType = Enum.RaycastFilterType.Exclude
+		ov.FilterDescendantsInstances = exclus
+		local lignes = {}
+		local bandes = { ["< -6"] = 0, ["-6 à +6"] = 0, ["+6 à +15"] = 0, ["> +15"] = 0 }
+		local total, ti = 0, 0
+		local conteneurs = {}
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d.Name == "CoinContainer" then conteneurs[#conteneurs + 1] = d end
+		end
+		for _, cont in ipairs(conteneurs) do
+			lignes[#lignes + 1] = "Conteneur : " .. string.sub(cont:GetFullName(), -60) .. " (" .. #cont:GetDescendants() .. " objets)"
+			for _, c in ipairs(cont:GetDescendants()) do
+				if c:IsA("BasePart") then
+					total = total + 1
+					local rel = c.Position.Y - pos.Y
+					local b = rel < -6 and "< -6" or (rel <= 6 and "-6 à +6" or (rel <= 15 and "+6 à +15" or "> +15"))
+					bandes[b] = bandes[b] + 1
+					local tt = c:FindFirstChildOfClass("TouchTransmitter") ~= nil
+					if tt then ti = ti + 1 end
+					if total <= 70 then
+						local enfants = {}
+						for _, e in ipairs(c:GetChildren()) do
+							if #enfants < 3 then enfants[#enfants + 1] = e.ClassName .. ":" .. e.Name end
+						end
+						local visuels = {}
+						local ok, proches = pcall(workspace.GetPartBoundsInRadius, workspace, c.Position, 3, ov)
+						if ok and proches then
+							for _, q in ipairs(proches) do
+								if q ~= c and q.Transparency < 0.9 and q.Size.Magnitude < 12 and #visuels < 2 then
+									visuels[#visuels + 1] = q.Name
+								end
+							end
+						end
+						local attrs = {}
+						for k in pairs(c:GetAttributes()) do attrs[#attrs + 1] = k end
+						local solY = solSous(c.Position)
+						lignes[#lignes + 1] = string.format("%+d | TI:%s | Collide:%s | Transp:%.1f | sol à %s | enfants[%s] | visuel proche[%s] | attributs[%s]",
+							math.floor(rel + 0.5), tt and "oui" or "non", c.CanCollide and "oui" or "non", c.Transparency,
+							solY and string.format("%.1f", c.Position.Y - solY) or "AUCUN",
+							table.concat(enfants, ","), table.concat(visuels, ","), table.concat(attrs, ","))
+					end
+				end
+			end
+		end
+		local entete = {
+			"=== SCAN MAP (hauteurs relatives à ton personnage) ===",
+			string.format("Pièces dans CoinContainer : %d | avec TouchTransmitter : %d", total, ti),
+			string.format("Répartition : <-6 : %d | -6..+6 : %d | +6..+15 : %d | >+15 : %d",
+				bandes["< -6"], bandes["-6 à +6"], bandes["+6 à +15"], bandes["> +15"]),
+		}
+		if #conteneurs == 0 then entete[#entete + 1] = "AUCUN CoinContainer trouvé dans le workspace." end
+		scanTexte = table.concat(entete, "\n") .. "\n" .. table.concat(lignes, "\n")
+	end
+	boutonDiag("SCAN MAP", 232, function()
+		local ok, err = pcall(scannerMap)
+		if not ok then scanTexte = "=== SCAN MAP ===\nErreur : " .. tostring(err) end
+		sauvegarder()
+		if zone and zone.Parent then zone.Text = string.sub(scanTexte, 1, 1400) .. "\n... (clique COPIER pour tout copier)" end
+		if notifierInterface then
+			notifierInterface("Scan fait : clique COPIER puis colle-le dans le chat", COL.VERT, "diag_scan_" .. tostring(os.clock()))
+		end
 	end)
 	majAffichage()
 
