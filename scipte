@@ -4706,13 +4706,13 @@ end
     local DENSITE_IMPACT     = 1500
     local VITESSE_IMPACT     = 2500
     local VITESSE_IMPACT_MAX = 3000
-    local VITESSE_ROTATION   = 900000
+    local VITESSE_ROTATION   = 2000000
     local SKIN_STABLE        = false
     local PUISSANCE_STABLE   = 1.6
-    local VITESSE_COLLE      = 1500
-    local PUISSANCE_PIC      = 150000
-    local PUISSANCE_PIC_MAX  = 1000000
-    local VITESSE_COLLE_MAX  = 4000
+    local VITESSE_COLLE      = 4000
+    local PUISSANCE_PIC      = 800000
+    local PUISSANCE_PIC_MAX  = 3000000
+    local VITESSE_COLLE_MAX  = 9000
     local DUREE_MAX          = 30.0
     local DISTANCE_EJECTION  = 400
     local DUREE_APRES_ENVOI  = 0.25
@@ -4721,20 +4721,24 @@ end
     local VITESSE_RAGDOLL    = 50
     local DISTANCE_CONTACT   = 14
     local CHUTE_CARTE        = 80
-    local MARGE_ANTICIPATION = 0.05
+    local MARGE_ANTICIPATION = 0.1
     local HORIZON_MIN        = 0.05
-    local HORIZON_MAX        = 0.25
-    local LEAD_MAX           = 6
-    local PORTEE_VERROU      = 6
-    local HAUTEUR_CONTACT    = 0.6
-    local DECALAGE_ARRIERE   = 1.0
+    local HORIZON_MAX        = 0.45
+    local LEAD_MAX           = 5
+    local PORTEE_VERROU      = 12
+    local HAUTEUR_CONTACT    = 0.2
+    local DECALAGE_ARRIERE   = 0.3
     local INTERVALLE_PING    = 1.0
     local INTERVALLE_ETAT    = 0.1
     local Stats = StatsService
     local flingEnCours = false
     local jeton = 0
-    local FACTEURS_BALAYAGE = { 0, 0.5, 1.0, 0.5, -0.2, 0.8 }
-    local DECALAGES_LATERAUX = { 0, 2.5, 0, -2.5, 0, 2.5, 0, -2.5, 0, 0, 2.5, -2.5 }
+    local FACTEURS_BALAYAGE = { 0, 0.6, 0, 1.0, 0.3 }
+    local COTES_IMPACT = { -- les côtés d'où partent les traversées
+        Vector3.new(1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(-1, 0, 0),
+        Vector3.new(0, 0, -1), Vector3.new(0, 1, 0), Vector3.new(0, -1, 0),
+    }
+    local DECALAGES_LATERAUX = { 0, 1.5, 0, -1.5, 0, 1.5, 0, -1.5, 0, 0, 1.5, -1.5 }
     local indexBalayage = 0
     local function notifier(message, couleur)
         if notifierInterface then
@@ -4797,7 +4801,7 @@ end
             cframe = r.CFrame,
             velocite = r.AssemblyLinearVelocity,
             angulaire = r.AssemblyAngularVelocity,
-            ancre = r.Anchored,
+            ancre = false,
             collision = r.CanCollide,
             massless = r.Massless,
             taille = r.Size,
@@ -5003,12 +5007,17 @@ end
                 pcall(fonctionsFling.restaurerEtat, etat)
                 local etatRetour = etat
                 task.spawn(function()
-                    for _ = 1, 6 do
+                    for i = 1, 16 do
                         task.wait(0.05)
-                        if fermee or flingEnCours or flingActif then return end
                         local rr = etatRetour.racine
+                        if fermee or flingEnCours or flingActif then return end
                         if rr and rr.Parent then
                             pcall(function()
+                                rr.Anchored = i < 16 or etatRetour.ancre
+                                for partie in pairs(etatRetour.parties) do
+                                    partie.AssemblyLinearVelocity = Vector3.zero
+                                    partie.AssemblyAngularVelocity = Vector3.zero
+                                end
                                 rr.CFrame = etatRetour.cframe
                                 rr.AssemblyLinearVelocity = Vector3.zero
                                 rr.AssemblyAngularVelocity = Vector3.zero
@@ -5161,37 +5170,30 @@ end
                 end
                 return terminer("Fling terminé : aucun contact", COL.MUET)
             end
-            local lead = Vector3.zero
-            if vitesseH > 2 then
-                local horizon = math.clamp(ping * 0.6 + MARGE_ANTICIPATION, HORIZON_MIN, HORIZON_MAX)
-                indexBalayage = indexBalayage % #FACTEURS_BALAYAGE + 1
-                lead = vH * horizon * FACTEURS_BALAYAGE[indexBalayage]
-                local lateral = DECALAGES_LATERAUX[(indexBalayage * 2 + (math.floor(tNow * 60) % 2)) % #DECALAGES_LATERAUX + 1]
-                if lateral ~= 0 then
-                    lead = lead + Vector3.new(-vH.Z, 0, vH.X).Unit * lateral
-                end
-                if lead.Magnitude > LEAD_MAX then
-                    lead = lead.Unit * LEAD_MAX
-                end
+            -- Une image sur deux pile sur la cible, l'autre juste devant elle, en alternant
+            -- dessus/dessous : le contact se fait immédiatement, même si elle court.
+            indexBalayage = indexBalayage + 1
+            local horizon = math.clamp(ping + MARGE_ANTICIPATION, HORIZON_MIN, HORIZON_MAX)
+            -- une traversée = 3 images : d'un côté, au centre, puis de l'autre côté
+            local traversee, phase = math.floor(indexBalayage / 3), indexBalayage % 3
+            local facteur = FACTEURS_BALAYAGE[traversee % #FACTEURS_BALAYAGE + 1]
+            local cote = COTES_IMPACT[traversee % #COTES_IMPACT + 1]
+            -- la direction voulue par la cible réagit avant sa vitesse (demi-tours, zigzags)
+            local course = vH
+            if hum.MoveDirection.Magnitude > 0.1 then
+                course = hum.MoveDirection * math.max(hum.WalkSpeed, vitesseH)
             end
+            local lead = course * horizon * facteur
+            if lead.Magnitude > LEAD_MAX then lead = lead.Unit * LEAD_MAX end
+            -- saut ou chute : on suit la courbe, gravité comprise
             local leadY = 0
-            if math.abs(vCible.Y) > 6 then
-                local horizonY = math.clamp(ping * 0.6 + MARGE_ANTICIPATION, HORIZON_MIN, HORIZON_MAX)
-                leadY = math.clamp(vCible.Y * horizonY * 0.7, -5, 5)
+            if math.abs(vCible.Y) > 4 then
+                local h = horizon * facteur
+                leadY = math.clamp(vCible.Y * h - 0.5 * workspace.Gravity * h * h, -8, 8)
             end
-            lead = lead + Vector3.new(0, leadY, 0)
-            if lead.Magnitude > PORTEE_VERROU then
-                lead = lead.Unit * PORTEE_VERROU
-            end
-            if contactAt and not envoiDetecte and tNow - contactAt > 0.3 then
-                lead = lead + Vector3.new(
-                    (math.random() - 0.5) * 6,
-                    (math.random() - 0.5) * 6,
-                    (math.random() - 0.5) * 6
-                )
-            end
+            lead = lead + Vector3.new(0, leadY, 0) + cote * (3 * (1 - phase))
             local direction = fonctionsFling.directionImpact(posCible, racineDepart.Position, centre)
-            local positionBase = posCible + lead + Vector3.new(0, 0.2, 0)
+            local positionBase = posCible + lead
             angleX = (angleX + 137) % 360
             angleY = (angleY + 191) % 360
             angleZ = (angleZ + 239) % 360
@@ -5233,16 +5235,9 @@ end
                     end
                 end)
             end
-            local intensite = VITESSE_COLLE
-            if contactAt and not envoiDetecte then
-                intensite = math.min(
-                    VITESSE_COLLE_MAX,
-                    VITESSE_COLLE + math.max(0, tNow - contactAt) * 150
-                )
-            end
-            dernierePoussee = direction * (SKIN_STABLE and PUISSANCE_STABLE or 1) * (contactAt
-                and math.min(PUISSANCE_PIC_MAX, PUISSANCE_PIC + (tNow - contactAt) * 120000)
-                or intensite)
+            -- poussée dirigée du côté frappé vers la cible, toujours un peu vers le haut
+            dernierePoussee = (Vector3.yAxis * 0.3 - cote).Unit
+                * math.min(PUISSANCE_PIC_MAX, PUISSANCE_PIC + (contactAt and (tNow - contactAt) * 1000000 or 0))
             pcall(function()
                 racineDepart.CFrame = cframeImpact
                 racineDepart.AssemblyLinearVelocity = vCible + dernierePoussee
