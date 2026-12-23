@@ -6635,6 +6635,8 @@ local murderNom = nil
 local vuLobbyApresFin = false
 local prochainVerifSacPlein = 0
 local resetEffectue = false
+-- Évite de réarmer le reset sur un faux affichage « sac vide » pendant le respawn.
+local sacVideDepuis = nil
 local pauseStallJusqua, derniereRecolte = 0, 0
 local DELAI_SANS_RECOLTE = 15
 local DELAI_MURDER_ABSENT = 2.5
@@ -6645,6 +6647,7 @@ local function nouvelleManche()
 	end
 	murderVu, tMurderAbsent = false, nil
 	resetEffectue = false
+	sacVideDepuis = nil
 	murderNom = nil
 	pauseStallJusqua, derniereRecolte = 0, os.clock()
 	recoltesManche = 0
@@ -6861,21 +6864,29 @@ local function pas(dt)
 		prochainVerifSacPlein = t + 0.5
 		local ui = sacPleinUI()
 		if ui == false then
-			sacPlein = false
-			resetFaitManche = false
-			resetEffectue = false
-			echecs = 0
-			etatResetSac.sacPlein = false
-			etatResetSac.resetFait = false
-			notif("Sac vidé : farm repris", VERT_ON)
-		elseif ui == true and farmCfg.resetPlein and not resetEffectue and not resetAutoSilencieuxActif and not flingSacEnCours
-			and (t - (etatResetSac.dernierReset or 0)) > COOLDOWN_RESET then
-			resetEffectue = true
-			etatResetSac.resetFait = true
-			etatResetSac.dernierReset = t
-			dernierReset = t
-			notif("Sac plein : reset", COL.ORANGE)
-			resetAutoFarmSilencieux(h)
+			-- L'interface peut clignoter « vide » pendant le respawn : attendre 2,5 s.
+			sacVideDepuis = sacVideDepuis or t
+			if t - sacVideDepuis >= 2.5 then
+				sacPlein = false
+				resetFaitManche = false
+				resetEffectue = false
+				echecs = 0
+				etatResetSac.sacPlein = false
+				etatResetSac.resetFait = false
+				sacVideDepuis = nil
+				notif("Sac vidé : farm repris", VERT_ON)
+			end
+		elseif ui == true then
+			sacVideDepuis = nil
+			if farmCfg.resetPlein and not resetEffectue and not resetAutoSilencieuxActif and not flingSacEnCours
+				and (t - (etatResetSac.dernierReset or 0)) > COOLDOWN_RESET then
+				resetEffectue = true
+				etatResetSac.resetFait = true
+				etatResetSac.dernierReset = t
+				dernierReset = t
+				notif("Sac plein : reset", COL.ORANGE)
+				resetAutoFarmSilencieux(h)
+			end
 		end
 	end
 	local mort = h.Health <= 0
