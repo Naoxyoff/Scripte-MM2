@@ -5464,7 +5464,7 @@ local COOLDOWN_RESET = 45
 local DELAI_ABANDON = 3
 local ACCEL = 400
 local GAIN_HYSTERESIS = 0.85
-local INTERVALLE_RECHECK = 0.10
+local INTERVALLE_RECHECK = 0.15
 local INTERVALLE_TOUCH = 0.03
 local PARAMS_RAYON_SOL = RaycastParams.new()
 PARAMS_RAYON_SOL.FilterType = Enum.RaycastFilterType.Exclude
@@ -5947,8 +5947,8 @@ end
 farmCfg.niveau = 7
 -- Vol d'attente : au début de la manche, le personnage reste en l'air (hauteur ci-dessous au-dessus du sol)
 -- jusqu'à ce que la première pièce soit détectée, puis se téléporte dessus et enchaîne le parcours.
-farmCfg.hauteurAttente = 75
-farmCfg.decalageDroite = 250
+farmCfg.hauteurAttente = 1500
+farmCfg.decalageDroite = 15000
 farmCfg.attendPremiere = nil
 farmCfg.hoverPos, farmCfg.attenteDebut = nil, nil
 -- Garde-fou "montée dans le vide" : si 2 pièces d'un autre étage de suite ne se ramassent pas
@@ -6093,9 +6093,51 @@ local farmeursCache, tFarmeurs = {}, 0
 local historiqueFarmeurs = setmetatable({}, { __mode = "k" })
 local INTERVALLE_SCAN_FARMEURS = 0.20
 local CONFIANCE_FARMEUR_MIN = 0.52
+farmCfg.connus = setmetatable({}, { __mode = "k" })
+farmCfg.reservees = {}
+farmCfg.rang, farmCfg.centreSecteur = 0, nil
+-- Prédit les 3 prochaines pièces de chaque farmeur (la plus proche dans le sens de sa course).
+farmCfg.reserver = function(liste)
+	local reservees = farmCfg.reservees
+	table.clear(reservees)
+	for i = 1, #liste do
+		local f = liste[i]
+		if f.vitesse >= 3 then
+			local depuis, sens = f.position, f.direction
+			for _ = 1, 3 do
+				local choix, meilleur = nil, math.huge
+				for j = 1, #piecesListe do
+					local piece = piecesListe[j]
+					if not reservees[piece] and recoltable(piece) then
+						local delta = piece.Position - depuis
+						local d = delta.Magnitude
+						-- une pièce derrière lui compte jusqu'à 2x plus loin
+						if sens and d > 0.1 then d = d * (1.5 - 0.5 * delta.Unit:Dot(sens)) end
+						if d < meilleur then choix, meilleur = piece, d end
+					end
+				end
+				if not choix then break end
+				reservees[choix] = true
+				local suivante = choix.Position
+				if (suivante - depuis).Magnitude > 0.1 then sens = (suivante - depuis).Unit end
+				depuis = suivante
+			end
+		end
+	end
+end
+-- Chaque farmeur prend une part différente de la map (ordre des UserId) : deux comptes qui
+-- utilisent ce script choisissent ainsi des secteurs opposés sans avoir à communiquer.
+farmCfg.horsSecteur = function(pp, nbAutres)
+	local centre = farmCfg.centreSecteur
+	if nbAutres == 0 or not centre then return false end
+	local part = 2 * math.pi / (nbAutres + 1)
+	local angle = math.atan2(pp.Z - centre.Z, pp.X - centre.X) + math.pi
+	return math.floor(angle / part) % (nbAutres + 1) ~= farmCfg.rang
+end
 local function positionsFarmeurs()
 	if not farmCfg.eviterFarmeurs then
 		table.clear(farmeursCache)
+		table.clear(farmCfg.reservees)
 		return farmeursCache
 	end
 	local t = os.clock()
@@ -6156,13 +6198,17 @@ local function positionsFarmeurs()
 					if direction then hist.direction = direction end
 					hist.position, hist.temps = pos, t
 				end
-				if hist.observations >= 2 and hist.confiance >= CONFIANCE_FARMEUR_MIN
-					and t - hist.derniereActivite <= 2.0 then
+				local detecte = hist.observations >= 2 and hist.confiance >= CONFIANCE_FARMEUR_MIN
+					and t - hist.derniereActivite <= 2.0
+				if detecte then farmCfg.connus[p] = true end
+				-- un farmeur déjà repéré reste pris en compte dès le début des manches suivantes
+				if detecte or (farmCfg.connus[p] and t - hist.derniereActivite <= 8) then
 					local projection = hist.vitesse * 0.45
 					if projection.Magnitude > 16 then projection = projection.Unit * 16 end
 					liste[#liste + 1] = { joueur = p, position = pos,
 						positionPrevue = pos + projection, confiance = hist.confiance,
-						vitesse = hist.vitesse.Magnitude }
+						vitesse = hist.vitesse.Magnitude,
+						direction = hist.vitesse.Magnitude > 0.1 and hist.vitesse.Unit or nil }
 				end
 			else
 				historiqueFarmeurs[p] = nil
@@ -6173,10 +6219,23 @@ local function positionsFarmeurs()
 		if not presents[p] or p.Parent ~= Players then historiqueFarmeurs[p] = nil end
 	end
 	farmeursCache = liste
+	local rang = 0
+	for i = 1, #liste do
+		if liste[i].joueur.UserId < joueur.UserId then rang = rang + 1 end
+	end
+	farmCfg.rang = rang
+	-- centre des pièces, figé pour la manche afin que les secteurs ne bougent pas
+	if #liste > 0 and not farmCfg.centreSecteur then
+		local somme, n = Vector3.zero, 0
+		for i = 1, #piecesListe do
+			if recoltable(piecesListe[i]) then somme, n = somme + piecesListe[i].Position, n + 1 end
+		end
+		if n >= 5 then farmCfg.centreSecteur = somme / n end
+	end
+	farmCfg.reserver(liste)
 	return liste
 end
-local RAYON_EXCLUSION_JOUEUR = 24
-local RAYON_EXCLUSION_FARMEUR = 32
+local RAYON_EXCLUSION_FARMEUR = 14
 -- Une pièce est "volée" si un autre farmeur peut l'atteindre avant moi (comparaison des temps d'arrivée,
 -- pas seulement des distances).
 local function pieceVolee(piece, pos, farmeurs)
@@ -6189,11 +6248,15 @@ local function pieceVolee(piece, pos, farmeurs)
 		return false
 	end
 	farmeurs = farmeurs or positionsFarmeurs()
+	if farmCfg.reservees[piece] then return true end
 	local tMoi = dMoi / math.max(farmCfg.vitesse, 10)
 	for i = 1, #farmeurs do
 		local f = farmeurs[i]
 		local dF = math.min((pp - f.position).Magnitude, (pp - f.positionPrevue).Magnitude)
 		local vF = math.max(f.vitesse or 0, 16)
+		if dF < RAYON_EXCLUSION_FARMEUR and dF < dMoi then
+			return true
+		end
 		if dF / vF + 0.15 < tMoi then
 			return true
 		end
@@ -6225,7 +6288,8 @@ local function choisirCible(position, murderPos)
 				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
 				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
 				local volee = pieceVolee(p, position, farmeurs)
-				local penalite = (enDelai and 12 or 0) + (volee and 12 or 0)
+				local penalite = (enDelai and 12 or 0) + (volee and 200 or 0)
+					+ (farmCfg.horsSecteur(pp, #farmeurs) and 60 or 0)
 				if math.abs(pp.Y - position.Y) > farmCfg.niveau then farmCfg.autreEtage[p] = true end
 				if penalite == 0 then
 					cands[#cands + 1] = { p = p, x = pp.X, y = pp.Y, z = pp.Z, cout = cout }
@@ -6239,42 +6303,50 @@ local function choisirCible(position, murderPos)
 			end
 		end
 	end
-	-- Itinéraire optimal : parmi les pièces les plus proches, on choisit celle qui donne le
-	-- meilleur parcours pour les suivantes (enchaînement de 5 pièces), au lieu de foncer sur
-	-- la plus proche et de devoir revenir en arrière plus tard.
+	-- Itinéraire : on trace le trajet le plus court passant par les 12 pièces les plus proches
+	-- (plus proche voisine, puis corrections 2-opt), et on vise la première de ce trajet.
 	if meilleure and #cands > 2 then
 		table.sort(cands, function(a, b) return a.cout < b.cout end)
-		local NB_DEPART, NB_POOL, PROFONDEUR = 6, 16, 4
-		local pool = math.min(#cands, NB_POOL)
-		local meilleurScore = math.huge
-		for i = 1, math.min(#cands, NB_DEPART) do
-			local d = cands[i]
-			-- on ne s'écarte jamais beaucoup de la plus proche : sinon ce n'est plus "aller au plus près"
-			if d.cout <= meilleurCout * 1.6 + 6 then
-				local total = d.cout
-				local cx, cy, cz = d.x, d.y, d.z
-				local pris = { [i] = true }
-				for _ = 1, PROFONDEUR do
-					local bj, bc = nil, math.huge
-					for j = 1, pool do
-						if not pris[j] then
-							local c = cands[j]
-							local ddx, ddz = c.x - cx, c.z - cz
-							local cj = math.sqrt(ddx * ddx + ddz * ddz) + math.abs(c.y - cy)
-							if cj < bc then bj, bc = j, cj end
-						end
-					end
-					if not bj then break end
-					pris[bj] = true
-					total = total + bc
-					cx, cy, cz = cands[bj].x, cands[bj].y, cands[bj].z
-				end
-				if total < meilleurScore then
-					meilleurScore = total
-					meilleure = d.p
+		local n = math.min(#cands, 12)
+		local depart = { x = position.X, y = position.Y, z = position.Z }
+		local function d(a, b)
+			local dx, dz = a.x - b.x, a.z - b.z
+			return math.sqrt(dx * dx + dz * dz) + math.abs(a.y - b.y)
+		end
+		local route, pris, courant = {}, {}, depart
+		for k = 1, n do
+			local choix, court = nil, math.huge
+			for c = 1, n do
+				if not pris[c] then
+					local l = d(courant, cands[c])
+					if l < court then choix, court = c, l end
 				end
 			end
+			pris[choix] = true
+			courant = cands[choix]
+			route[k] = courant
 		end
+		-- décroise le trajet en inversant les portions qui le raccourcissent
+		for _ = 1, 3 do
+			local ameliore = false
+			for u = 1, n - 1 do
+				for v = u + 1, n do
+					local avant, debut, fin, apres = route[u - 1] or depart, route[u], route[v], route[v + 1]
+					local gain = d(avant, debut) - d(avant, fin)
+					if apres then gain = gain + d(fin, apres) - d(debut, apres) end
+					if gain > 0.5 then
+						local g, h = u, v
+						while g < h do
+							route[g], route[h] = route[h], route[g]
+							g, h = g + 1, h - 1
+						end
+						ameliore = true
+					end
+				end
+			end
+			if not ameliore then break end
+		end
+		meilleure = route[1].p
 	end
 	if meilleure or meilleureDifferee then
 		farmCfg.cibleSecours = nil
@@ -6291,6 +6363,7 @@ local function choisirCible(position, murderPos)
 				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau) then
 				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
 				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
+				if pieceVolee(p, position, farmeurs) then cout = cout + 200 end
 				if cout < coutSecours then secours, coutSecours = p, cout end
 			end
 		end
@@ -6673,6 +6746,8 @@ local function nouvelleManche()
 	echecs = 0
 	table.clear(abandonnees)
 	table.clear(farmCfg.essais)
+	table.clear(farmCfg.reservees)
+	farmCfg.centreSecteur = nil
 	farmCfg.etageEchecs, farmCfg.etageBloque = 0, 0
 	table.clear(soutienCache)
 	table.clear(derniereVue)
@@ -6861,7 +6936,7 @@ local function pas(dt)
 		nouvelleManche()
 	end
 	if t >= prochaineAnalyse then
-        prochaineAnalyse = t + 0.1
+        prochaineAnalyse = t + 0.2
 		DIAG.mesure("analyse", analyser, r.Position)
 	end
 	if t >= prochainCompact then
@@ -6953,10 +7028,22 @@ local function pas(dt)
 				local okP, pose = pcall(posePropre, r)
 				local sol = (okP and pose) and pose.Position or r.Position
 				farmCfg.hoverSol = sol
-				-- 75 studs plus haut ET 250 studs sur la droite du personnage (hors de la map)
+				-- 1500 studs au-dessus du sol ET 15000 studs sur le côté, mesurés depuis le bord de la map
 				local droite = Vector3.new(r.CFrame.RightVector.X, 0, r.CFrame.RightVector.Z)
 				droite = droite.Magnitude > 0.05 and droite.Unit or Vector3.new(1, 0, 0)
-				farmCfg.hoverPos = sol + Vector3.new(0, farmCfg.hauteurAttente, 0) + droite * farmCfg.decalageDroite
+				local base, demiLargeur = sol, 0
+				local conteneur = workspace:FindFirstChild("CoinContainer", true)
+				local map = conteneur and conteneur.Parent
+				if map and map ~= workspace and map:IsA("Model") then
+					local okB, cf, taille = pcall(map.GetBoundingBox, map)
+					if okB then
+						base = Vector3.new(cf.Position.X, sol.Y, cf.Position.Z)
+						demiLargeur = (math.abs(cf.RightVector:Dot(droite)) * taille.X
+							+ math.abs(cf.LookVector:Dot(droite)) * taille.Z) / 2
+					end
+				end
+				farmCfg.hoverPos = base + Vector3.new(0, farmCfg.hauteurAttente, 0)
+					+ droite * (demiLargeur + farmCfg.decalageDroite)
 				farmCfg.attenteDebut = t
 				referenceY = sol.Y
 			end
@@ -7020,11 +7107,14 @@ local function pas(dt)
 					r.CFrame = cframeOriente(Vector3.new(cp0.X, cp0.Y + 1, cp0.Z))
 				end)
 				entrerFarm(r, h)
-				-- Dans le même tick : on passe tout de suite SOUS le sol, le personnage n'est jamais vu sur la map.
+				-- la hauteur de référence vient de la pièce elle-même, pas du point de départ
+				referenceY = cp0.Y
+				-- Arrivée directement SUR la première pièce, ramassée aussitôt.
 				pcall(function()
 					r.AssemblyLinearVelocity = Vector3.zero
-					r.CFrame = cframeOriente(Vector3.new(cp0.X, (referenceY or cp0.Y) - 3.35 - 1.25, cp0.Z))
+					r.CFrame = cframeOriente(cp0)
 				end)
+				ramasser(premiere)
 				farmCfg.surv = nil
 				cible = premiere
 				enContact = false
@@ -7203,12 +7293,6 @@ local function pas(dt)
 		enContact = false
 		tempsContact = 0
 	end
-	if cible and pieceVolee(cible, r.Position) then
-		cible = nil
-		enContact = false
-		tempsContact = 0
-		derniereDistance, tempsSansProgres = math.huge, 0
-	end
 	if cible and not recoltable(cible) then
 		if enContact or (r.Position - cible.Position).Magnitude < 12 then succes(cible) end
 		cible = nil
@@ -7233,7 +7317,13 @@ local function pas(dt)
 			elseif not enContact then
 				local dActuelle = (cible.Position - r.Position).Magnitude
 				local dNouvelle = (meilleure.Position - r.Position).Magnitude
-				if dNouvelle < dActuelle * GAIN_HYSTERESIS or pieceVolee(cible, r.Position) then
+				local contestee = pieceVolee(cible, r.Position)
+				if contestee ~= pieceVolee(meilleure, r.Position) then
+					if contestee then
+						cible = meilleure
+						tempsContact = 0
+					end
+				elseif dNouvelle < dActuelle * GAIN_HYSTERESIS then
 					cible = meilleure
 					tempsContact = 0
 				end
