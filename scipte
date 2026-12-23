@@ -218,37 +218,8 @@ pcall(function()
         end
     end
 end)
+-- Verrou anti-double reset : conserve la protection sans modifier les sons du jeu.
 local resetAutoSilencieuxActif = false
-local function estSonMort(objet)
-    if not objet or not objet:IsA("Sound") then return false end
-    local nom = string.lower(objet.Name or "")
-    local id = string.lower(objet.SoundId or "")
-    return nom == "died" or nom == "death" or string.find(id, "uuh", 1, true) ~= nil
-end
-do
-local connexionsSilenceMort = setmetatable({}, { __mode = "k" })
-local function couperSonMort(objet)
-    if resetAutoSilencieuxActif and estSonMort(objet) then
-        pcall(function() objet.Volume = 0; objet:Stop() end)
-    end
-end
-local function appliquerSilenceMort(personnage)
-    if not personnage then return end
-    local ancienne = connexionsSilenceMort[personnage]
-    if ancienne then deconnecter(ancienne) end
-    connexionsSilenceMort[personnage] = connecter(personnage.DescendantAdded, couperSonMort)
-end
-local function retirerSilenceMort(personnage)
-    local connexion = personnage and connexionsSilenceMort[personnage]
-    if connexion then
-        deconnecter(connexion)
-        connexionsSilenceMort[personnage] = nil
-    end
-end
-if joueur.Character then appliquerSilenceMort(joueur.Character) end
-connecter(joueur.CharacterAdded, appliquerSilenceMort)
-connecter(joueur.CharacterRemoving, retirerSilenceMort)
-end
 local NOM_CONFIG = "tenebres_mm2_preferences.json"
 local pages = {}
 local configChargee = {}
@@ -6780,36 +6751,26 @@ local function sacPleinUI(force)
 	return false
 end
 local function resetAutoFarmSilencieux(h)
-	-- Empêche deux déclencheurs du sac plein de lancer le reset en même temps.
-	if resetAutoSilencieuxActif then return end
-	if not h or not h.Parent or h.Health <= 0 then return end
-	resetAutoSilencieuxActif = true
-	local personnage = h.Parent
-	local volumesOriginaux, connexionAjout, connexionMort = {}, nil, nil
-	local termine = false
-	local function neutraliser(objet)
-		if not estSonMort(objet) then return end
-		if volumesOriginaux[objet] == nil then volumesOriginaux[objet] = objet.Volume end
-		pcall(function() objet.Volume = 0; objet:Stop() end)
-	end
-	local function nettoyer()
-		if termine then return end
-		termine = true
-		if connexionAjout then deconnecter(connexionAjout); connexionAjout = nil end
-		if connexionMort then deconnecter(connexionMort); connexionMort = nil end
-		for son, volume in pairs(volumesOriginaux) do
-			if son and son.Parent then pcall(function() son.Volume = volume end) end
-		end
-		resetAutoSilencieuxActif = false
-	end
-	for _, objet in ipairs(personnage:GetDescendants()) do neutraliser(objet) end
-	connexionAjout = connecter(personnage.DescendantAdded, neutraliser)
-	connexionMort = connecter(h.Died, function()
-		for _, objet in ipairs(personnage:GetDescendants()) do neutraliser(objet) end
-		task.delay(1.5, nettoyer)
-	end)
-	task.delay(5, nettoyer)
-	pcall(function() h.Health = 0 end)
+    -- Empêche deux déclencheurs du sac plein de lancer le reset en même temps.
+    if resetAutoSilencieuxActif then return end
+    if not h or not h.Parent or h.Health <= 0 then return end
+    resetAutoSilencieuxActif = true
+
+    local connexionMort
+    local termine = false
+    local function libererVerrou()
+        if termine then return end
+        termine = true
+        if connexionMort then deconnecter(connexionMort); connexionMort = nil end
+        resetAutoSilencieuxActif = false
+    end
+
+    -- Le reset reste immédiat ; le son de mort est laissé intact.
+    connexionMort = connecter(h.Died, function()
+        task.delay(1.5, libererVerrou)
+    end)
+    task.delay(5, libererVerrou)
+    pcall(function() h.Health = 0 end)
 end
 local function sacPleinDetecte(h)
 	if sacPlein then return end
