@@ -7107,14 +7107,11 @@ local function pas(dt)
 					r.CFrame = cframeOriente(Vector3.new(cp0.X, cp0.Y + 1, cp0.Z))
 				end)
 				entrerFarm(r, h)
-				-- la hauteur de référence vient de la pièce elle-même, pas du point de départ
-				referenceY = cp0.Y
-				-- Arrivée directement SUR la première pièce, ramassée aussitôt.
+				-- Dans le même tick : on passe tout de suite SOUS le sol, le personnage n'est jamais vu sur la map.
 				pcall(function()
 					r.AssemblyLinearVelocity = Vector3.zero
-					r.CFrame = cframeOriente(cp0)
+					r.CFrame = cframeOriente(Vector3.new(cp0.X, (referenceY or cp0.Y) - 3.35 - 1.25, cp0.Z))
 				end)
-				ramasser(premiere)
 				farmCfg.surv = nil
 				cible = premiere
 				enContact = false
