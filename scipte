@@ -5418,11 +5418,11 @@ local VERT_ON = Color3.fromRGB(255, 20, 50)
 local GRIS_PISTE = Color3.fromRGB(60, 60, 60)
 local BLEU_PISTE = Color3.fromRGB(255, 20, 50)
 local JAUNE_PIECE = Color3.fromRGB(255, 255, 255)
-local DISTANCE_CONTACT = 5
+local DISTANCE_CONTACT = 12
 local DUREE_CONTACT = 0.06
 local RAYON_LOBBY = 80
 local RAYON_ENGAGE = 1000
-local PROFONDEUR_SOUS_PIECE = 1
+local PROFONDEUR_SOUS_PIECE = 1.75
 local RAYON_MURDER = 30
 local ECHECS_SAC_PLEIN = 8
 local GRACE_PERTE = 1.5
@@ -6461,6 +6461,30 @@ function rayonSolide(origine, direction, params)
 	end
 	return nil
 end
+-- Calcule une position à 1,75 stud sous le vrai sol situé au niveau de la pièce.
+local function positionFarmSousSol(point, piece)
+	local exclusions = {}
+	if joueur.Character then table.insert(exclusions, joueur.Character) end
+	if piece then table.insert(exclusions, piece) end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	params.FilterDescendantsInstances = exclusions
+	local sol = rayonSolide(point + Vector3.new(0, 0.5, 0), Vector3.new(0, -16, 0), params)
+	local ySol = sol and sol.Position.Y or point.Y
+	return Vector3.new(point.X, ySol - PROFONDEUR_SOUS_PIECE, point.Z)
+end
+-- Autorise la collecte uniquement si le personnage est réellement au moins
+-- 1,75 stud sous une surface solide. Sinon, le farm attend sans avancer vers la pièce.
+local function estSousSolSecurise(r)
+	if not r or not r.Parent then return false end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	params.FilterDescendantsInstances = { r.Parent }
+	local sol = rayonSolide(r.Position + Vector3.new(0, 0.05, 0), Vector3.new(0, 40, 0), params)
+	return sol ~= nil and (sol.Position.Y - r.Position.Y) >= (PROFONDEUR_SOUS_PIECE - 0.05)
+end
 function posePropre(r)
 	local pos = r.Position
 	local params = RaycastParams.new()
@@ -7035,18 +7059,20 @@ local function pas(dt)
 			end
 			if premiere then
 				local cp0 = premiere.Position
+				local positionInitialeSousSol = positionFarmSousSol(cp0, premiere)
 				farmCfg.noclipAttente = false -- le noclip reste actif et passe au farm
 				farmCfg.reinitAttente(false)
 				pcall(function()
 					r.AssemblyLinearVelocity = Vector3.zero
 					r.AssemblyAngularVelocity = Vector3.zero
-					r.CFrame = cframeOriente(Vector3.new(cp0.X, cp0.Y + 1, cp0.Z))
+					r.CFrame = cframeOriente(positionInitialeSousSol)
 				end)
 				entrerFarm(r, h)
-				-- Dans le même tick : on passe tout de suite SOUS le sol, le personnage n'est jamais vu sur la map.
+				-- Le second placement conserve exactement la profondeur sous le vrai sol ;
+				-- ne pas utiliser referenceY, qui peut replacer le personnage trop près de la surface.
 				pcall(function()
 					r.AssemblyLinearVelocity = Vector3.zero
-					r.CFrame = cframeOriente(Vector3.new(cp0.X, (referenceY or cp0.Y) - 3.35 - 1.25, cp0.Z))
+					r.CFrame = cframeOriente(positionInitialeSousSol)
 				end)
 				farmCfg.surv = nil
 				cible = premiere
@@ -7181,7 +7207,7 @@ local function pas(dt)
 					sv.hautDepuis = nil
 					pcall(function()
 						r.AssemblyLinearVelocity = Vector3.zero
-						r.CFrame = cframeOriente(Vector3.new(cp1.X, cp1.Y - PROFONDEUR_SOUS_PIECE, cp1.Z))
+						r.CFrame = cframeOriente(positionFarmSousSol(cp1, cible))
 					end)
 					if maintien and maintien.Parent then maintien.Velocity = Vector3.zero end
 				end
@@ -7282,6 +7308,16 @@ local function pas(dt)
 			end
 		end
 	end
+	-- Sécurité anti-exposition : aucune trajectoire vers une pièce tant que le
+	-- personnage n'est pas confirmé à au moins 1,75 stud sous le sol.
+	if not estSousSolSecurise(r) then
+		vitesseActuelle = 0
+		enContact = false
+		tempsContact = 0
+		if maintien and maintien.Parent then maintien.Velocity = Vector3.zero end
+		etatTexte = "Attente : personnage pas assez sous le sol"
+		return
+	end
 	if not cible then
 		if t - dernierMouvementSansCible > 0.22 then
 			vitesseActuelle = 0
@@ -7362,7 +7398,7 @@ local function pas(dt)
 			local toucheSol = workspace:Raycast(cp + Vector3.new(0, 0.5, 0),
 				Vector3.new(0, -8, 0), PARAMS_RAYON_SOL)
 			if toucheSol then
-				local yVise = math.max(toucheSol.Position.Y - 1.25, cp.Y - 3)
+				local yVise = toucheSol.Position.Y - PROFONDEUR_SOUS_PIECE
 				viseeSolCachee = yVise
 			else
 				-- Aucun sol détecté : ne jamais faire monter le personnage pour
