@@ -7413,7 +7413,7 @@ local function pas(dt)
 	if distanceHorizontale > 0.05 or math.abs(ecartVertical) > 0.05 then
 		vitesseActuelle = math.min(farmCfg.vitesse, vitesseActuelle + ACCEL * dt)
 		local vitesseHorizontale = vitesseActuelle
-		local vitesseVerticale = vitesseActuelle * 0.35
+		local vitesseVerticale = vitesseActuelle * 0.70
 		local pasHorizontal = math.min(vitesseHorizontale * dt, distanceHorizontale)
 		local pasVertical = math.clamp(ecartVertical, -vitesseVerticale * dt, vitesseVerticale * dt)
 		local directionHorizontale = distanceHorizontale > 0.001
