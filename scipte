@@ -5453,9 +5453,15 @@ local envResetSac = getgenv and getgenv() or _G
 envResetSac.__TENEBRES_RESET_SAC = envResetSac.__TENEBRES_RESET_SAC or {
     sacPlein = false,
     resetFait = false,
+    resetEnCours = false,
+    recoltesApresReset = 0,
     dernierReset = 0
 }
+-- Compatibilité avec un état global créé par une ancienne version.
 local etatResetSac = envResetSac.__TENEBRES_RESET_SAC
+if type(etatResetSac.recoltesApresReset) ~= "number" then
+    etatResetSac.recoltesApresReset = 0
+end
 local tZeroDepuis = nil
 local uiSacDispo = false
 local cible = nil
@@ -6675,6 +6681,9 @@ succes = function(piece)
 			farmCfg.etageEchecs = 0
 		end
 	end
+	if etatResetSac.resetFait then
+		etatResetSac.recoltesApresReset = (etatResetSac.recoltesApresReset or 0) + 1
+	end
 	recoltesManche = recoltesManche + 1
 	recolteesSession = recolteesSession + 1
 	recolteesTotal = recolteesTotal + 1
@@ -6753,21 +6762,50 @@ local function sacPleinUI(force)
 	return false
 end
 local function resetAutoFarmSilencieux(h)
-    -- Empêche deux déclencheurs du sac plein de lancer le reset en même temps.
-    if resetAutoSilencieuxActif then return end
+    -- Verrou local + partagé : empêche deux instances du script de tuer le personnage.
+    if resetAutoSilencieuxActif or etatResetSac.resetEnCours then return end
     if not h or not h.Parent or h.Health <= 0 then return end
     resetAutoSilencieuxActif = true
+    etatResetSac.resetEnCours = true
+    etatResetSac.resetFait = true
 
     local connexionMort
+    local connexionSonMort
     local termine = false
+    local function estSonDeMort(objet)
+        if not objet or not objet:IsA("Sound") then return false end
+        local nom = string.lower(objet.Name or "")
+        local id = string.lower(objet.SoundId or "")
+        return string.find(nom, "died", 1, true) ~= nil
+            or string.find(nom, "death", 1, true) ~= nil
+            or string.find(id, "uuhhh", 1, true) ~= nil
+            or string.find(id, "death", 1, true) ~= nil
+    end
+    local function couperSonMort(objet)
+        if estSonDeMort(objet) then
+            pcall(function()
+                objet.Volume = 0
+                objet:Stop()
+            end)
+        end
+    end
+    -- Coupe uniquement le son de mort du personnage pendant le reset.
+    local personnage = h.Parent
+    if personnage then
+        for _, objet in ipairs(personnage:GetDescendants()) do
+            couperSonMort(objet)
+        end
+        connexionSonMort = connecter(personnage.DescendantAdded, couperSonMort)
+    end
     local function libererVerrou()
         if termine then return end
         termine = true
         if connexionMort then deconnecter(connexionMort); connexionMort = nil end
+        if connexionSonMort then deconnecter(connexionSonMort); connexionSonMort = nil end
         resetAutoSilencieuxActif = false
+        etatResetSac.resetEnCours = false
     end
 
-    -- Le reset reste immédiat ; le son de mort est laissé intact.
     connexionMort = connecter(h.Died, function()
         task.delay(1.5, libererVerrou)
     end)
@@ -6782,12 +6820,13 @@ local function sacPleinDetecte(h)
 	etatResetSac.sacPlein = true
 	resetFaitManche = true
 	flingMurderJusquAuBout()
-	if not farmCfg.resetPlein or etatResetSac.resetFait or flingSacEnCours then return end
+	if not farmCfg.resetPlein or etatResetSac.resetFait or etatResetSac.resetEnCours or flingSacEnCours then return end
 	local maintenant = os.clock()
 	if (maintenant - (etatResetSac.dernierReset or 0)) <= COOLDOWN_RESET then
 		return
 	end
 	etatResetSac.resetFait = true
+	etatResetSac.recoltesApresReset = 0
 	-- Synchronise les deux verrous pour empêcher un second reset périodique.
 	resetEffectue = true
 	resetFaitManche = true
@@ -6859,34 +6898,9 @@ local function pas(dt)
 			nouvelleManche()
 		end
 	end
-	if sacPlein and t >= prochainVerifSacPlein then
-		prochainVerifSacPlein = t + 0.5
-		local ui = sacPleinUI()
-		if ui == false then
-			-- L'interface peut clignoter « vide » pendant le respawn : attendre 2,5 s.
-			sacVideDepuis = sacVideDepuis or t
-			if t - sacVideDepuis >= 2.5 then
-				-- Le sac vide après un respawn relance le farm, mais ne réarme
-				-- jamais le reset dans la même manche : un seul reset par manche.
-				sacPlein = false
-				echecs = 0
-				etatResetSac.sacPlein = false
-				sacVideDepuis = nil
-				notif("Sac vidé : farm repris", VERT_ON)
-			end
-		elseif ui == true then
-			sacVideDepuis = nil
-			if farmCfg.resetPlein and not resetEffectue and not etatResetSac.resetFait and not resetAutoSilencieuxActif and not flingSacEnCours
-				and (t - (etatResetSac.dernierReset or 0)) > COOLDOWN_RESET then
-				resetEffectue = true
-				etatResetSac.resetFait = true
-				etatResetSac.dernierReset = t
-				dernierReset = t
-				notif("Sac plein : reset", COL.ORANGE)
-				resetAutoFarmSilencieux(h)
-			end
-		end
-	end
+	-- Le reset est déclenché uniquement par sacPleinDetecte().
+	-- Ne pas lancer un second reset depuis cette boucle : elle ne fait que
+	-- laisser la détection principale gérer l'état du sac.
 	local mort = h.Health <= 0
 	local horsManche = flyControl.arriveeManuelle == true
 	local finMurder = false
@@ -7189,19 +7203,23 @@ local function pas(dt)
 		prochainSac = t + 0.5
 		local ui = sacPleinUI()
 		uiSacDispo = ui ~= nil
-		-- Réarmer uniquement après 3 secondes d'interface confirmée vide.
-		-- Ce verrou survit à CharacterAdded et aux détections de nouvelle manche,
-		-- ce qui empêche un deuxième reset juste après le respawn.
-		if ui == false and not resetAutoSilencieuxActif then
+		-- Réarmer une seule fois après 10 secondes d'interface confirmée vide.
+		-- Le délai évite qu'un affichage vide transitoire au respawn relance le reset.
+		-- Le verrou est partagé via getgenv() pour couvrir plusieurs exécutions du script.
+		if ui == false and not resetAutoSilencieuxActif and etatResetSac.resetFait
+			and (etatResetSac.recoltesApresReset or 0) >= 12 then
 			sacVideDepuis = sacVideDepuis or t
-			if t - sacVideDepuis >= 3 then
+			if t - sacVideDepuis >= 10 then
 				resetEffectue = false
 				etatResetSac.resetFait = false
 				etatResetSac.sacPlein = false
+				etatResetSac.resetEnCours = false
+				etatResetSac.recoltesApresReset = 0
 				sacPlein = false
+				echecs = 0
 				sacVideDepuis = nil
 			end
-		elseif ui == true then
+		elseif ui == true or (etatResetSac.resetFait and (etatResetSac.recoltesApresReset or 0) < 12) then
 			sacVideDepuis = nil
 		end
 		if ui == nil and echecs >= ECHECS_SAC_PLEIN and recoltesManche >= 40 then
