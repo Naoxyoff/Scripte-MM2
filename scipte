@@ -5419,7 +5419,7 @@ local GRIS_PISTE = Color3.fromRGB(60, 60, 60)
 local BLEU_PISTE = Color3.fromRGB(255, 20, 50)
 local JAUNE_PIECE = Color3.fromRGB(255, 255, 255)
 local DISTANCE_CONTACT = 6
-local DUREE_CONTACT = 0.20
+local DUREE_CONTACT = 0.45
 local RAYON_LOBBY = 80
 local RAYON_ENGAGE = 1000
 local PROFONDEUR_SOUS_PIECE = 1
@@ -5429,9 +5429,9 @@ local GRACE_PERTE = 1.5
 local COOLDOWN_RESET = 45
 local DELAI_ABANDON = 3
 local ACCEL = 400
-local GAIN_HYSTERESIS = 0.78
-local INTERVALLE_RECHECK = 0.15
-local INTERVALLE_TOUCH = 0.03
+local GAIN_HYSTERESIS = 0.55
+local INTERVALLE_RECHECK = 0.35
+local INTERVALLE_TOUCH = 0.02
 local PARAMS_RAYON_SOL = RaycastParams.new()
 PARAMS_RAYON_SOL.FilterType = Enum.RaycastFilterType.Exclude
 PARAMS_RAYON_SOL.IgnoreWater = true
@@ -6072,21 +6072,20 @@ end
 local farmeursCache, tFarmeurs = {}, 0
 local historiqueFarmeurs = setmetatable({}, { __mode = "k" })
 local INTERVALLE_SCAN_FARMEURS = 0.20
-local CONFIANCE_FARMEUR_MIN = 0.52
+local CONFIANCE_FARMEUR_MIN = 0.48
 farmCfg.connus = setmetatable({}, { __mode = "k" })
 farmCfg.reservees = {}
 farmCfg.rang = 0
--- Réserve les pièces qu'un autre farmeur est vraisemblablement en train de viser.
--- La réservation est globale : aucun découpage de la map en secteurs.
+-- Réserve plusieurs pièces dans la direction probable de chaque farmeur, partout sur la map.
 farmCfg.reserver = function(liste)
 	local reservees = farmCfg.reservees
 	table.clear(reservees)
 	for i = 1, #liste do
 		local f = liste[i]
-		if f.vitesse >= 3 then
+		if f.vitesse >= 2 or f.teleportation then
 			local depuis = f.positionPrevue or f.position
 			local sens = f.direction
-			for _ = 1, 2 do
+			for _ = 1, 3 do
 				local choix, meilleur = nil, math.huge
 				for j = 1, #piecesListe do
 					local piece = piecesListe[j]
@@ -6095,7 +6094,7 @@ farmCfg.reserver = function(liste)
 						local distance = delta.Magnitude
 						local cout = distance
 						if sens and distance > 0.1 then
-							cout = cout * (1.25 - 0.25 * delta.Unit:Dot(sens))
+							cout = cout * (1.35 - 0.35 * delta.Unit:Dot(sens))
 						end
 						if cout < meilleur then choix, meilleur = piece, cout end
 					end
@@ -6109,7 +6108,7 @@ farmCfg.reserver = function(liste)
 		end
 	end
 end
--- Les farmeurs peuvent parcourir toute la map ; seules les pièces/trajectoires concurrentes sont évitées.
+-- Détection 3D : vitesse anormale, déplacement CFrame/TP et répétition des trajectoires.
 local function positionsFarmeurs()
 	if not farmCfg.eviterFarmeurs then
 		table.clear(farmeursCache)
@@ -6131,12 +6130,12 @@ local function positionsFarmeurs()
 				local hist = historiqueFarmeurs[p]
 				if not hist or hist.personnage ~= perso then
 					hist = { personnage = perso, position = pos, temps = t, confiance = 0,
-						observations = 0, direction = nil, vitesse = Vector3.zero, derniereActivite = t }
+						observations = 0, direction = nil, vitesse = Vector3.zero,
+						derniereActivite = t, teleportation = false }
 					historiqueFarmeurs[p] = hist
 				else
 					local deltaTemps = math.max(0.05, t - hist.temps)
 					local delta = pos - hist.position
-					-- Déplacement en 3D : les farms passent sous le sol / en l'air, pas seulement à plat.
 					local distance = delta.Magnitude
 					local vitesse = distance / deltaTemps
 					local direction = distance > 0.05 and delta.Unit or nil
@@ -6145,46 +6144,49 @@ local function positionsFarmeurs()
 					local okE, etatPhysique = pcall(function()
 						return hum.PlatformStand or hum:GetState() == Enum.HumanoidStateType.Physics
 					end)
-					-- Signatures typiques d'un auto farm : déplacement rapide que la physique ne voit pas
-					-- (CFrame / TP / tween), vitesse impossible à pied, ou personnage en posture "Physics".
-					local signature = vitesse >= 6 and (vPhysique < vitesse * 0.35 or vitesse > 28)
-					local posture = okE and etatPhysique == true and vitesse >= 3
-					if distance > 45 then
+					local signature = vitesse >= 18 and (vPhysique < vitesse * 0.45 or vitesse > 32)
+					local posture = okE and etatPhysique == true and vitesse >= 2
+					local teleportation = distance >= 24
+					hist.teleportation = teleportation
+					if teleportation then
+						hist.confiance = math.min(1, hist.confiance + 0.58)
+						hist.derniereActivite = t
+						-- Conserve le sens du déplacement, même si le serveur a téléporté le personnage.
+						if direction then hist.direction = direction end
+						hist.vitesse = direction and direction * math.min(vitesse, 70) or Vector3.zero
+					elseif vitesse >= 18 then
 						hist.confiance = math.min(1, hist.confiance + 0.30)
-						hist.vitesse = Vector3.zero
 						hist.derniereActivite = t
-					elseif vitesse >= 6 then
-						hist.confiance = math.min(1, hist.confiance + 0.24)
-						hist.derniereActivite = t
-						if direction and hist.direction and direction:Dot(hist.direction) > 0.72 then
+						if direction and hist.direction and direction:Dot(hist.direction) > 0.60 then
 							hist.confiance = math.min(1, hist.confiance + 0.12)
 						end
-						if signature then hist.confiance = math.min(1, hist.confiance + 0.25) end
-						if posture then hist.confiance = math.min(1, hist.confiance + 0.15) end
+						if signature then hist.confiance = math.min(1, hist.confiance + 0.24) end
+						if posture then hist.confiance = math.min(1, hist.confiance + 0.12) end
 						hist.vitesse = delta / deltaTemps
-					elseif vitesse >= 1.5 then
-						hist.confiance = math.min(1, hist.confiance + (posture and 0.12 or 0.04))
+					elseif vitesse >= 2.5 and posture then
+						hist.confiance = math.min(1, hist.confiance + 0.10)
 						hist.derniereActivite = t
 						hist.vitesse = delta / deltaTemps
 					else
-						hist.confiance = math.max(0, hist.confiance - 0.10)
+						hist.confiance = math.max(0, hist.confiance - 0.08)
 						hist.vitesse = Vector3.zero
 					end
 					hist.observations = hist.observations + 1
-					if direction then hist.direction = direction end
+					if direction and not teleportation then hist.direction = direction end
 					hist.position, hist.temps = pos, t
 				end
-				local detecte = hist.observations >= 2 and hist.confiance >= CONFIANCE_FARMEUR_MIN
-					and t - hist.derniereActivite <= 2.0
+				local detecte = (hist.teleportation and hist.confiance >= CONFIANCE_FARMEUR_MIN)
+					or (hist.observations >= 2 and hist.confiance >= CONFIANCE_FARMEUR_MIN
+						and t - hist.derniereActivite <= 2.5)
 				if detecte then farmCfg.connus[p] = true end
-				-- un farmeur déjà repéré reste pris en compte dès le début des manches suivantes
-				if detecte or (farmCfg.connus[p] and t - hist.derniereActivite <= 8) then
-					local projection = hist.vitesse * 0.45
-					if projection.Magnitude > 16 then projection = projection.Unit * 16 end
+				if detecte or (farmCfg.connus[p] and t - hist.derniereActivite <= 12) then
+					local projection = hist.vitesse * 0.65
+					if projection.Magnitude > 22 then projection = projection.Unit * 22 end
 					liste[#liste + 1] = { joueur = p, position = pos,
 						positionPrevue = pos + projection, confiance = hist.confiance,
 						vitesse = hist.vitesse.Magnitude,
-						direction = hist.vitesse.Magnitude > 0.1 and hist.vitesse.Unit or nil }
+						teleportation = hist.teleportation,
+						direction = hist.vitesse.Magnitude > 0.1 and hist.vitesse.Unit or hist.direction }
 				end
 			else
 				historiqueFarmeurs[p] = nil
@@ -6203,8 +6205,8 @@ local function positionsFarmeurs()
 	farmCfg.reserver(liste)
 	return liste
 end
-local RAYON_EXCLUSION_FARMEUR = 14
-local RAYON_TRAJECTOIRE_FARMEUR = 11
+local RAYON_EXCLUSION_FARMEUR = 18
+local RAYON_TRAJECTOIRE_FARMEUR = 16
 local function distancePointSegment(point, debut, fin)
 	local segment = fin - debut
 	local longueurCarree = segment:Dot(segment)
@@ -6229,9 +6231,9 @@ local function pieceVolee(piece, pos, farmeurs)
 		local distanceTrajectoire = distancePointSegment(pp, debut, fin)
 		local dF = math.min((pp - debut).Magnitude, (pp - fin).Magnitude)
 		local vF = math.max(f.vitesse or 0, 16)
-		if distanceTrajectoire <= RAYON_TRAJECTOIRE_FARMEUR and dF < dMoi + 5 then return true end
+		if distanceTrajectoire <= RAYON_TRAJECTOIRE_FARMEUR and dF < dMoi + 12 then return true end
 		if dF < RAYON_EXCLUSION_FARMEUR and dF < dMoi then return true end
-		if dF / vF + 0.15 < tMoi then return true end
+		if dF / vF + 0.30 < tMoi then return true end
 	end
 	return false
 end
@@ -6259,7 +6261,7 @@ local function choisirCible(position, murderPos)
 				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
 				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
 				local volee = pieceVolee(p, position, farmeurs)
-				local penalite = (enDelai and 12 or 0) + (volee and 200 or 0)
+				local penalite = (enDelai and 18 or 0) + (volee and 500 or 0)
 				if math.abs(pp.Y - position.Y) > farmCfg.niveau then farmCfg.autreEtage[p] = true end
 				if penalite == 0 then
 					if cout < meilleurCout then
@@ -6288,7 +6290,7 @@ local function choisirCible(position, murderPos)
 				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau) then
 				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
 				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
-				if pieceVolee(p, position, farmeurs) then cout = cout + 200 end
+				if pieceVolee(p, position, farmeurs) then cout = cout + 500 end
 				if cout < coutSecours then secours, coutSecours = p, cout end
 			end
 		end
@@ -7272,15 +7274,18 @@ local function pas(dt)
 			elseif not enContact then
 				local dActuelle = (cible.Position - r.Position).Magnitude
 				local dNouvelle = (meilleure.Position - r.Position).Magnitude
-				local contestee = pieceVolee(cible, r.Position)
-				if contestee ~= pieceVolee(meilleure, r.Position) then
-					if contestee then
-						cible = meilleure
-						tempsContact = 0
-					end
-				elseif dNouvelle < dActuelle * GAIN_HYSTERESIS then
+				local actuelleContestee = pieceVolee(cible, r.Position)
+				local nouvelleContestee = pieceVolee(meilleure, r.Position)
+				-- Verrouille la cible pendant l'approche : ne change pas de pièce à chaque
+				-- variation de détection des autres farmeurs ou de distance.
+				local remplacementPrioritaire = actuelleContestee and not nouvelleContestee
+					and dActuelle > 18 and dNouvelle < dActuelle * 1.25
+				local remplacementPlusProche = dActuelle > 14
+					and dNouvelle < dActuelle * GAIN_HYSTERESIS
+				if remplacementPrioritaire or remplacementPlusProche then
 					cible = meilleure
 					tempsContact = 0
+					derniereDistance, tempsSansProgres = math.huge, 0
 				end
 			end
 		end
@@ -7333,8 +7338,10 @@ local function pas(dt)
 			farmCfg.essais[cible] = nbEssais
 			-- Après 4 contacts sans être ramassée, on laisse tomber cette pièce un moment
 			-- au lieu de tourner autour d'elle.
-			local seuilEssais = farmCfg.autreEtage[cible] and 3 or 6
-			abandonnees[cible] = t + (nbEssais >= seuilEssais and 5 or 0.25)
+			local seuilEssais = farmCfg.autreEtage[cible] and 4 or 6
+			-- Laisse une vraie fenêtre au serveur pour valider la collecte avant
+			-- de retenter ailleurs ; évite les changements de cible trop rapides.
+			abandonnees[cible] = t + (nbEssais >= seuilEssais and 8 or 1.2)
 			if nbEssais >= seuilEssais then farmCfg.echecEtage(cible, t) end
 			cible = choisirCible(pos, murderPos)
 			enContact = false
@@ -7386,39 +7393,16 @@ local function pas(dt)
 		end
 		farmCfg.viseeY, farmCfg.viseeCible = visee.Y, cible
 	end
-	-- Changement de niveau discret : tant que la pièce est loin horizontalement, on garde son niveau
-	-- (donc sous le sol, invisible), puis on la rejoint en diagonale à l'approche (toutes directions).
-	do
-		local ecartV = visee.Y - pos.Y
-		if ecartV > 3 then
-			local dh = math.sqrt((cp.X - pos.X) ^ 2 + (cp.Z - pos.Z) ^ 2)
-			if dh > math.abs(ecartV) * 1.2 + 2 then visee = Vector3.new(visee.X, pos.Y, visee.Z) end
-		end
-	end
-	if distance <= DISTANCE_CONTACT then
-		local directionHorizontale = Vector3.new(cp.X - pos.X, 0, cp.Z - pos.Z)
-		if directionHorizontale.Magnitude < 0.05 then
-			directionHorizontale = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z)
-		end
-		if directionHorizontale.Magnitude > 0.05 then
-			local directionUnitaire = directionHorizontale.Unit
-			visee = visee + directionUnitaire * 3.5
-		end
-	end
-	-- Déplacement indépendant sur les axes : l'horizontal reste prioritaire,
-	-- tandis que la variation de hauteur est volontairement plus progressive.
+	-- La cible est suivie directement en 3D, sans déport qui ferait passer à côté.
+	-- Le personnage traverse la pièce à vitesse constante : aucune décélération à l'approche.
 	local versVisee = visee - pos
-	local distanceHorizontale = Vector3.new(versVisee.X, 0, versVisee.Z).Magnitude
-	local ecartVertical = versVisee.Y
-	if distanceHorizontale > 0.05 or math.abs(ecartVertical) > 0.05 then
+	local directionPonderee = Vector3.new(versVisee.X, versVisee.Y * 0.70, versVisee.Z)
+	local distancePonderee = directionPonderee.Magnitude
+	if distancePonderee > 0.05 then
 		vitesseActuelle = math.min(farmCfg.vitesse, vitesseActuelle + ACCEL * dt)
-		local vitesseHorizontale = vitesseActuelle
-		local vitesseVerticale = vitesseActuelle * 0.70
-		local pasHorizontal = math.min(vitesseHorizontale * dt, distanceHorizontale)
-		local pasVertical = math.clamp(ecartVertical, -vitesseVerticale * dt, vitesseVerticale * dt)
-		local directionHorizontale = distanceHorizontale > 0.001
-			and Vector3.new(versVisee.X, 0, versVisee.Z).Unit or Vector3.zero
-		local nouvelle = pos + directionHorizontale * pasHorizontal + Vector3.new(0, pasVertical, 0)
+		local vitesseApproche = vitesseActuelle
+		local alpha = math.min(1, (vitesseApproche * dt) / distancePonderee)
+		local nouvelle = pos + directionPonderee * alpha
 		if (nouvelle - pos).Magnitude > 0.001 then derniereDirection = (nouvelle - pos).Unit end
 		if referenceY then
 			local y = nouvelle.Y
