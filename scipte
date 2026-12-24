@@ -5462,6 +5462,14 @@ local etatResetSac = envResetSac.__TENEBRES_RESET_SAC
 if type(etatResetSac.recoltesApresReset) ~= "number" then
     etatResetSac.recoltesApresReset = 0
 end
+-- Cette version remplace explicitement l'ancienne instance au démarrage.
+-- Ses verrous ne doivent donc pas rester bloqués après une relance du script.
+-- Le reset du sac plein reste actif ; seul le son de mort est coupé dans
+-- resetAutoFarmSilencieux().
+etatResetSac.resetEnCours = false
+etatResetSac.resetFait = false
+etatResetSac.sacPlein = false
+etatResetSac.recoltesApresReset = 0
 local tZeroDepuis = nil
 local uiSacDispo = false
 local cible = nil
