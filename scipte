@@ -6646,8 +6646,9 @@ local function nouvelleManche()
 		farmCfg.attendPremiere = armee == true
 	end
 	murderVu, tMurderAbsent = false, nil
-	resetEffectue = false
-	sacVideDepuis = nil
+	-- Ne pas réarmer le reset lors d'un simple respawn ou d'une détection
+	-- anticipée de nouvelle manche : le verrou est libéré uniquement après
+	-- confirmation durable que le sac est vide.
 	murderNom = nil
 	pauseStallJusqua, derniereRecolte = 0, os.clock()
 	recoltesManche = 0
@@ -6655,8 +6656,6 @@ local function nouvelleManche()
 	aFarme = false
 	sacPlein = false
 	resetFaitManche = false
-	etatResetSac.sacPlein = false
-	etatResetSac.resetFait = false
 	echecs = 0
 	table.clear(abandonnees)
 	table.clear(farmCfg.essais)
@@ -6867,18 +6866,17 @@ local function pas(dt)
 			-- L'interface peut clignoter « vide » pendant le respawn : attendre 2,5 s.
 			sacVideDepuis = sacVideDepuis or t
 			if t - sacVideDepuis >= 2.5 then
+				-- Le sac vide après un respawn relance le farm, mais ne réarme
+				-- jamais le reset dans la même manche : un seul reset par manche.
 				sacPlein = false
-				resetFaitManche = false
-				resetEffectue = false
 				echecs = 0
 				etatResetSac.sacPlein = false
-				etatResetSac.resetFait = false
 				sacVideDepuis = nil
 				notif("Sac vidé : farm repris", VERT_ON)
 			end
 		elseif ui == true then
 			sacVideDepuis = nil
-			if farmCfg.resetPlein and not resetEffectue and not resetAutoSilencieuxActif and not flingSacEnCours
+			if farmCfg.resetPlein and not resetEffectue and not etatResetSac.resetFait and not resetAutoSilencieuxActif and not flingSacEnCours
 				and (t - (etatResetSac.dernierReset or 0)) > COOLDOWN_RESET then
 				resetEffectue = true
 				etatResetSac.resetFait = true
@@ -7191,6 +7189,21 @@ local function pas(dt)
 		prochainSac = t + 0.5
 		local ui = sacPleinUI()
 		uiSacDispo = ui ~= nil
+		-- Réarmer uniquement après 3 secondes d'interface confirmée vide.
+		-- Ce verrou survit à CharacterAdded et aux détections de nouvelle manche,
+		-- ce qui empêche un deuxième reset juste après le respawn.
+		if ui == false and not resetAutoSilencieuxActif then
+			sacVideDepuis = sacVideDepuis or t
+			if t - sacVideDepuis >= 3 then
+				resetEffectue = false
+				etatResetSac.resetFait = false
+				etatResetSac.sacPlein = false
+				sacPlein = false
+				sacVideDepuis = nil
+			end
+		elseif ui == true then
+			sacVideDepuis = nil
+		end
 		if ui == nil and echecs >= ECHECS_SAC_PLEIN and recoltesManche >= 40 then
 			ui = sacPleinUI(true)
 			if ui == false then echecs = 0 end
