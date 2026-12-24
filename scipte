@@ -5408,7 +5408,7 @@ flyControl.farm = {
 	eviterMurder = valeurConfig("eviterMurderFarm", true),
 	eviterFarmeurs = valeurConfig("eviterFarmeursFarm", true),
 	flingFin = valeurConfig("flingFinOn", false),
-	resetPlein = valeurConfig("resetPleinOn", false),
+	resetPlein = valeurConfig("resetPleinOn", true),
 	arreter = nil,
 }
 local function construireAutoFarm()
@@ -5418,8 +5418,8 @@ local VERT_ON = Color3.fromRGB(255, 20, 50)
 local GRIS_PISTE = Color3.fromRGB(60, 60, 60)
 local BLEU_PISTE = Color3.fromRGB(255, 20, 50)
 local JAUNE_PIECE = Color3.fromRGB(255, 255, 255)
-local DISTANCE_CONTACT = 5
-local DUREE_CONTACT = 0.06
+local DISTANCE_CONTACT = 6
+local DUREE_CONTACT = 0.20
 local RAYON_LOBBY = 80
 local RAYON_ENGAGE = 1000
 local PROFONDEUR_SOUS_PIECE = 1
@@ -6827,22 +6827,25 @@ local function sacPleinDetecte(h)
 	if etatResetSac.sacPlein then return end
 	etatResetSac.sacPlein = true
 	resetFaitManche = true
-	flingMurderJusquAuBout()
-	if not farmCfg.resetPlein or etatResetSac.resetFait or etatResetSac.resetEnCours or flingSacEnCours then return end
-	local maintenant = os.clock()
-	if (maintenant - (etatResetSac.dernierReset or 0)) <= COOLDOWN_RESET then
-		return
+	-- Le reset est prioritaire sur le fling : sinon flingSacEnCours bloquait
+	-- systématiquement le reset alors que les deux options étaient activées.
+	if farmCfg.resetPlein then
+		if etatResetSac.resetFait or etatResetSac.resetEnCours then return end
+		local maintenant = os.clock()
+		if (maintenant - (etatResetSac.dernierReset or 0)) <= COOLDOWN_RESET then
+			return
+		end
+		etatResetSac.resetFait = true
+		etatResetSac.recoltesApresReset = 0
+		resetEffectue = true
+		etatResetSac.dernierReset = maintenant
+		dernierReset = maintenant
+		notif("Sac plein : reset", COL.ORANGE)
+		warn(string.format("[Tenebres #%s] reset sac plein à %.1f s", ID_INSTANCE, maintenant))
+		resetAutoFarmSilencieux(h)
+	else
+		flingMurderJusquAuBout()
 	end
-	etatResetSac.resetFait = true
-	etatResetSac.recoltesApresReset = 0
-	-- Synchronise les deux verrous pour empêcher un second reset périodique.
-	resetEffectue = true
-	resetFaitManche = true
-	etatResetSac.dernierReset = maintenant
-	dernierReset = maintenant
-	notif("Sac plein : reset", COL.ORANGE)
-	warn(string.format("[Tenebres #%s] reset sac plein à %.1f s", ID_INSTANCE, maintenant))
-	resetAutoFarmSilencieux(h)
 end
 local cibleRaycastSolCachee, prochainRaycastSol, viseeSolCachee = nil, 0, nil
 farmCfg.surv = nil
@@ -7330,8 +7333,8 @@ local function pas(dt)
 			farmCfg.essais[cible] = nbEssais
 			-- Après 4 contacts sans être ramassée, on laisse tomber cette pièce un moment
 			-- au lieu de tourner autour d'elle.
-			local seuilEssais = farmCfg.autreEtage[cible] and 2 or 4
-			abandonnees[cible] = t + (nbEssais >= seuilEssais and 30 or 0.45)
+			local seuilEssais = farmCfg.autreEtage[cible] and 3 or 6
+			abandonnees[cible] = t + (nbEssais >= seuilEssais and 5 or 0.25)
 			if nbEssais >= seuilEssais then farmCfg.echecEtage(cible, t) end
 			cible = choisirCible(pos, murderPos)
 			enContact = false
@@ -7496,6 +7499,12 @@ connecter(joueur.CharacterAdded, function()
 	enContact = false
 	tempsContact = 0
 	echecs = 0
+	-- Après le respawn provoqué par le sac plein, autorise la reprise du farm.
+	-- Le verrou resetFait reste actif jusqu'à confirmation du sac vide + récoltes.
+	if etatResetSac.resetFait then
+		sacPlein = false
+		etatResetSac.sacPlein = false
+	end
 	flyControl.farmActif = false
 end)
 interAuto = interrupteurVert("Activer l'auto farm", "Attend la manche, active le noclip, récolte puis se remet en attente", false, function(v)
