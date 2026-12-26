@@ -1492,15 +1492,6 @@ do
 				if fermee then return end
 				if pieceRemote then
 					remoteCoinVu = true
-					flyControl.dernierRamassage = os.clock()
-					local nombres = {}
-					for i = 1, select("#", ...) do
-						local a = select(i, ...)
-						if type(a) == "number" then nombres[#nombres + 1] = a end
-					end
-					if #nombres >= 2 and nombres[2] >= 10 then
-						flyControl.sac = { n = nombres[1], max = nombres[2] }
-					end
 					local courant = nil
 					for i = 1, select("#", ...) do
 						local a = select(i, ...)
@@ -2512,18 +2503,15 @@ local function nomArme(o)
         or string.find(bas, "knife", 1, true) ~= nil
 end
 local function surveillerArmes(p)
-    local duSac, duPerso = {}, {}
     local function sac(b)
         if not b then return end
-        deconnecter(duSac[1]); deconnecter(duSac[2])
-        duSac[1] = connecter(b.ChildAdded, function(o) if o:IsA("Tool") then declencherMajImmediate() end end)
-        duSac[2] = connecter(b.ChildRemoved, function(o) if o:IsA("Tool") then declencherMajImmediate() end end)
+        connecter(b.ChildAdded, function(o) if o:IsA("Tool") then declencherMajImmediate() end end)
+        connecter(b.ChildRemoved, function(o) if o:IsA("Tool") then declencherMajImmediate() end end)
     end
     local function perso(c)
         if not c then return end
-        deconnecter(duPerso[1]); deconnecter(duPerso[2])
-        duPerso[1] = connecter(c.DescendantAdded, function(o) if nomArme(o) then declencherMajImmediate() end end)
-        duPerso[2] = connecter(c.DescendantRemoving, function(o) if nomArme(o) then declencherMajImmediate() end end)
+        connecter(c.DescendantAdded, function(o) if nomArme(o) then declencherMajImmediate() end end)
+        connecter(c.DescendantRemoving, function(o) if nomArme(o) then declencherMajImmediate() end end)
     end
     sac(p:FindFirstChildOfClass("Backpack"))
     connecter(p.ChildAdded, function(o) if o:IsA("Backpack") then sac(o) declencherMajImmediate() end end)
@@ -3347,46 +3335,6 @@ local function majuscules(txt)
 	end
 	return r
 end
--- Textes affichés (simples, pour débutants). Les noms internes ne changent pas : réglages conservés.
-flyControl.textes = {
-	["Anti Fling"] = { "Anti-projection", "Empêche les autres joueurs de te projeter à travers la map. Ton personnage reste stable." },
-	["Anti AFK"] = { "Rester connecté", "Évite que le jeu t'expulse pour inactivité. Tu peux laisser tourner sans toucher à rien." },
-	["Kill All"] = { "Éliminer tout le monde", "Quand tu es le tueur, un clic élimine tous les joueurs avec ton couteau." },
-	["Kill All Bleu contre Rouge"] = { "Kill All Bleu contre Rouge", "En Bleu contre Rouge, lance Kill All tout seul dès que tu as ton couteau." },
-	["Auto Kill All"] = { "Éliminer en continu", "Quand tu es le tueur, élimine les joueurs en continu, sans que tu aies à cliquer." },
-	["Chams"] = { "Voir à travers les murs", "Montre les joueurs à travers les murs : rouge = tueur, bleu = shérif, vert = innocent." },
-	["Chams arme tombée"] = { "Trouver l'arme perdue", "Quand le shérif meurt, son pistolet s'illumine pour que tu le trouves tout de suite." },
-	["Pseudo au-dessus de la tête"] = { "Voir les pseudos", "Affiche le nom de chaque joueur au-dessus de sa tête, même quand il est loin." },
-	["Traceurs"] = { "Lignes vers les joueurs", "Trace une ligne de toi vers chaque joueur. Il faut aussi activer « Chams »." },
-	["Vitesse de marche"] = { "Courir plus vite", "Fait courir ton personnage plus vite. Glisse le curseur pour choisir ta vitesse." },
-	["Puissance de saut"] = { "Sauter plus haut", "Fait sauter ton personnage plus haut pour atteindre les toits et les cachettes." },
-	["Fly / Vol"] = { "Voler", "Fais voler ton personnage. ZQSD ou flèches pour avancer, Espace monte, Ctrl descend." },
-	["Vitesse du Fly"] = { "Vitesse de vol", "Règle la vitesse du vol : petit chiffre = précis, grand chiffre = très rapide." },
-	["Noclip"] = { "Traverser les murs", "Laisse ton personnage traverser les murs et les portes sans tomber à travers le sol." },
-	["Transparence du noclip"] = { "Devenir transparent", "Rend ton personnage transparent pendant le noclip. Visible sur ton écran seulement." },
-	["Luminosité maximale"] = { "Voir dans le noir", "Éclaire toute la map et supprime les zones sombres pour mieux voir les joueurs." },
-	["Mode disco"] = { "Mode disco", "Fait changer les couleurs de la map en continu, comme dans une boîte de nuit." },
-	["Saut infini"] = { "Sauter sans limite", "Appuie sur Espace autant de fois que tu veux pour continuer à monter en l'air." },
-	["Gravité"] = { "Flotter comme dans l'espace", "Règle la gravité. Plus le chiffre est bas, plus tu sautes haut et retombes lentement." },
-	["Activer l'auto farm"] = { "Pièces automatiques", "Ramasse les pièces à ta place, caché sous le sol, manche après manche." },
-	["Invisible"] = { "Se cacher", "Au lobby, ton personnage attend caché sous le sol. Il remonte quand la manche commence." },
-	["Vitesse"] = { "Vitesse de ramassage", "Vitesse de déplacement entre les pièces. 30 est le réglage le plus rapide." },
-	["Éviter le murder"] = { "Fuir le tueur", "N'approche pas les pièces situées à moins de 30 studs du tueur." },
-	["Éviter les autres farmeurs"] = { "Éviter la concurrence", "Repère les joueurs qui farment et choisit d'autres pièces pour ne pas les croiser." },
-	["Fling le murder à la fin"] = { "Éjecter le tueur à la fin", "Quand ton sac est plein ou que la map est vide, projette le tueur hors du jeu." },
-	["Reset quand le sac est plein"] = { "Recommencer si sac plein", "Quand le sac est plein, ton personnage réapparaît automatiquement et le farm reprend." },
-	["Tourbillon"] = { "Toupie", "Fait tourner ton personnage sur lui-même comme une toupie." },
-	["Vitesse du tourbillon"] = { "Vitesse de la toupie", "Règle la vitesse de rotation, d'une petite danse à un tournis très rapide." },
-	["Traînée arc-en-ciel"] = { "Traînée arc-en-ciel", "Ajoute une traînée de couleurs derrière ton personnage quand il se déplace." },
-	["Tester une notification"] = { "Tester un message", "Affiche un message d'essai pour vérifier que les notifications fonctionnent." },
-	["Effacer l'historique"] = { "Vider les messages", "Supprime tous les anciens messages de la liste des notifications." },
-	["Booster FPS"] = { "Jeu plus fluide", "Retire des ombres et des effets pour un jeu plus fluide, surtout sur petit appareil." },
-	["Grab Gun"] = { "Prendre l'arme", "Essaie de prendre le pistolet tombé sans te déplacer. Le serveur peut refuser." },
-	["Auto Grab Gun"] = { "Prendre l'arme tout seul", "Surveille la partie et essaie de prendre le pistolet dès qu'il tombe." },
-	["Réduire / agrandir"] = { "Cacher / montrer le menu", "Choisis la touche qui cache ou affiche le menu. Échap annule." },
-	["Sauvegarder les réglages"] = { "Garder mes réglages", "Enregistre tes choix pour les retrouver au prochain lancement du script." },
-	["Fermer le script"] = { "Quitter le menu", "Arrête toutes les fonctions et ferme le menu jusqu'au prochain lancement." },
-}
 local function section(page, titre)
 	local l = texte(page, {
 		Size = UDim2.new(1, 0, 0, 22), Text = majuscules(titre), TextColor3 = COL.ORCHIDEE,
@@ -3463,16 +3411,16 @@ end
 local function interrupteur(page, nom, description, defaut, rappel)
     local cle = cleConfigControle(page, nom, "toggle")
     defaut = valeurConfig(cle, defaut)
-    local c = carte(page, 68)
+    local c = carte(page, 56)
 	texte(c, {
 		Size = UDim2.new(1, -112, 0, 18), Position = UDim2.fromOffset(22, 11),
 		Text = nom, Font = Enum.Font.GothamBold, TextSize = 12,
 	})
 	texte(c, {
 		Size = UDim2.new(1, -112, 0, 16), Position = UDim2.fromOffset(22, 31),
-		Text = (flyControl.textes[nom] or {})[2] or description, TextColor3 = COL.MUET, TextSize = 10, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = description, TextColor3 = COL.MUET, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-    local inter = creerInterrupteurDans(c, -62, 22, defaut, function(v)
+    local inter = creerInterrupteurDans(c, -62, 18, defaut, function(v)
         enregistrerConfig(cle, v)
         rappel(v)
     end)
@@ -3496,14 +3444,14 @@ local function optionCurseur(page, nom, description, minimum, maximum, defaut, s
     local valeurChargee = valeurConfig(cleValeur, defaut)
     if type(valeurChargee) == "number" then defaut = bornerValeurCurseur(valeurChargee, minimum, maximum) end
     defaut = bornerValeurCurseur(defaut, minimum, maximum)
-    local c = carte(page, 104)
+    local c = carte(page, 92)
     texte(c, {
         Size = UDim2.new(1, -112, 0, 18), Position = UDim2.fromOffset(22, 11),
         Text = nom, Font = Enum.Font.GothamBold, TextSize = 12,
     })
     texte(c, {
         Size = UDim2.new(1, -112, 0, 16), Position = UDim2.fromOffset(22, 31),
-        Text = (flyControl.textes[nom] or {})[2] or description, TextColor3 = COL.MUET, TextSize = 10, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
+        Text = description, TextColor3 = COL.MUET, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd,
     })
     local inter = nil
     if rappelInterrupteur then
@@ -3522,7 +3470,7 @@ local function optionCurseur(page, nom, description, minimum, maximum, defaut, s
         end)
     end
     local piste = creer("Frame", {
-        Size = UDim2.new(1, -136, 0, 6), Position = UDim2.fromOffset(22, 76),
+        Size = UDim2.new(1, -136, 0, 6), Position = UDim2.fromOffset(22, 64),
         BackgroundColor3 = COL.GRIS, BorderSizePixel = 0,
     }, c)
     pilule(piste)
@@ -3536,7 +3484,7 @@ local function optionCurseur(page, nom, description, minimum, maximum, defaut, s
     pilule(rond)
     creer("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 20, 50), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, rond)
     local puce = creer("Frame", {
-        Size = UDim2.fromOffset(64, 24), Position = UDim2.new(1, -80, 0, 67),
+        Size = UDim2.fromOffset(64, 24), Position = UDim2.new(1, -80, 0, 55),
         BackgroundColor3 = COL.CARTE_CLAIRE, BorderSizePixel = 0,
     }, c)
     pilule(puce)
@@ -3549,7 +3497,7 @@ local function optionCurseur(page, nom, description, minimum, maximum, defaut, s
         TextEditable = true, MultiLine = false,
     }, puce)
     local zone = creer("TextButton", {
-        Size = UDim2.new(1, -136, 0, 28), Position = UDim2.fromOffset(22, 65),
+        Size = UDim2.new(1, -136, 0, 28), Position = UDim2.fromOffset(22, 53),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
     }, c)
     local valeurActuelle = nil
@@ -3621,14 +3569,14 @@ local function optionCurseur(page, nom, description, minimum, maximum, defaut, s
 end
 local captureEnCours = false
 local function carteTouche(page, nom, description, lire, ecrire, cleConfig, effacable)
-	local c = carte(page, 68)
+	local c = carte(page, 56)
 	texte(c, {
 		Size = UDim2.new(1, -140, 0, 18), Position = UDim2.fromOffset(22, 11),
 		Text = nom, Font = Enum.Font.GothamBold, TextSize = 12,
 	})
 	texte(c, {
 		Size = UDim2.new(1, -140, 0, 16), Position = UDim2.fromOffset(22, 31),
-		Text = (flyControl.textes[nom] or {})[2] or description, TextColor3 = COL.MUET, TextSize = 10, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = description, TextColor3 = COL.MUET, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	local b = creer("TextButton", {
 		Size = UDim2.fromOffset(100, 28), Position = UDim2.new(1, -116, 0.5, -14),
@@ -3675,14 +3623,14 @@ local function carteTouche(page, nom, description, lire, ecrire, cleConfig, effa
 	end)
 end
 local function carteBouton(page, nom, description, libelle, couleur, action)
-	local c = carte(page, 68)
+	local c = carte(page, 56)
 	texte(c, {
 		Size = UDim2.new(1, -140, 0, 18), Position = UDim2.fromOffset(22, 11),
 		Text = nom, Font = Enum.Font.GothamBold, TextSize = 12,
 	})
 	texte(c, {
 		Size = UDim2.new(1, -140, 0, 16), Position = UDim2.fromOffset(22, 31),
-		Text = (flyControl.textes[nom] or {})[2] or description, TextColor3 = COL.MUET, TextSize = 10, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = description, TextColor3 = COL.MUET, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	local b = creer("TextButton", {
 		Size = UDim2.fromOffset(100, 28), Position = UDim2.new(1, -116, 0.5, -14),
@@ -4119,15 +4067,15 @@ end)
 end
 do
     local ORDRE_ONGLETS = {
-        { cle = "Auto Farm", libelle = "Récolte de pièces" },
-        { cle = "Visuel", libelle = "Vision et repérage" },
-        { cle = "Déplacement", libelle = "Mouvements" },
-        { cle = "Combat", libelle = "Combat et défense" },
-        { cle = "Joueurs", libelle = "Les joueurs" },
-        { cle = "Avatar", libelle = "Mon avatar" },
-        { cle = "Statistiques", libelle = "Mes statistiques" },
-        { cle = "Système", libelle = "Système et FPS" },
-        { cle = "Paramètres", libelle = "Réglages du menu" },
+        { cle = "Combat",       libelle = "Combat & armes" },
+        { cle = "Visuel",       libelle = "Rôles & visuel" },
+        { cle = "Auto Farm",    libelle = "Auto Farm" },
+        { cle = "Déplacement",  libelle = "Mouvement" },
+        { cle = "Joueurs",      libelle = "Joueurs" },
+        { cle = "Avatar",       libelle = "Avatar" },
+        { cle = "Statistiques", libelle = "Statistiques" },
+        { cle = "Système",      libelle = "Système" },
+        { cle = "Paramètres",   libelle = "Paramètres" },
     }
     for i, onglet in ipairs(ORDRE_ONGLETS) do
         ajouterOnglet(onglet.cle, i, onglet.libelle)
@@ -4136,7 +4084,7 @@ do
 end
 local function construireInterfaceStats()
 flyControl.texteStats = nil
-section(pages["Statistiques"], "Bilan de ta session")
+section(pages["Statistiques"], "Résumé de ta session")
 local carteStatsGlobales = carte(pages["Statistiques"], 218)
 local grilleStats = creer("Frame", {
     Name = "GrilleResumeStatistiques", BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -4174,7 +4122,7 @@ for i, definition in ipairs(definitionsTuiles) do
         TextTruncate = Enum.TextTruncate.AtEnd,
     })
 end
-section(pages["Statistiques"], "Tes pièces, partie par partie")
+section(pages["Statistiques"], "Pièces par partie")
 local carteGraphique = carte(pages["Statistiques"], 236)
 texte(carteGraphique, {
     Size = UDim2.new(0.55, -18, 0, 18), Position = UDim2.fromOffset(18, 10),
@@ -4303,7 +4251,7 @@ lancerTache(function()
 end)
 end
 construireInterfaceStats()
-section(pages["Combat"], "Infos sur la manche")
+section(pages["Combat"], "Manche en cours")
 do
 local carteInfo = carte(pages["Combat"], 138)
 local lignesInfo = {}
@@ -4353,15 +4301,15 @@ lancerTache(function()
 	end
 end)
 end
-section(pages["Combat"], "Protection et anti-expulsion")
+section(pages["Combat"], "Protection")
 flyControl.inters = {}
-flyControl.inters.antiFling = interrupteur(pages["Combat"], "Anti Fling", "Reste debout : personne ne t'enverra valser", false, function(v)
+flyControl.inters.antiFling = interrupteur(pages["Combat"], "Anti Fling", "Bloque les flings et les collisions des joueurs", false, function(v)
 	definirActif(v)
 end)
-interrupteur(pages["Combat"], "Anti AFK", "Reste en jeu, même loin de ton écran", antiAfkOn, function(v)
+interrupteur(pages["Combat"], "Anti AFK", "Évite d'être expulsé pour inactivité", antiAfkOn, function(v)
 	antiAfkOn = v
 end)
-section(pages["Combat"], "Zone de frappe (hitbox)")
+section(pages["Combat"], "Hitbox")
 do
 	-- Le contact est forcé depuis la manche du couteau : c'est la seule pièce
 	-- qui t'appartient, donc la seule dont les touches remontent au serveur.
@@ -4581,73 +4529,12 @@ do
 		activer()
 	end
 
-	-- Bleu contre Rouge : tout le monde a un couteau. Le sac des autres joueurs n'est pas
-	-- visible, on retient donc qui a été vu avec un couteau en main pendant la manche.
-	local duel = { actif = true, vus = {}, gen = nil, prochain = 0, annonce = nil }
-	local function aCouteau(p)
-		for _, conteneur in ipairs({ p.Character, p:FindFirstChildOfClass("Backpack") }) do
-			for _, o in ipairs(conteneur:GetChildren()) do
-				if o:IsA("Tool") and string.find(string.lower(o.Name), "knife", 1, true) then return true end
-			end
-		end
-		return false
-	end
-	local function auLobbyDuel(perso)
-		return flyControl.Z.dansLobby ~= nil and flyControl.Z.dansLobby(perso) == true
-	end
-	local function equipeDuel()
-		local equipe = joueur.Team and string.lower(joueur.Team.Name) or ""
-		for _, mot in ipairs({ "red", "blue", "rouge", "bleu" }) do
-			if string.find(equipe, "^" .. mot) or string.find(equipe, mot .. " team", 1, true) then return true end
-		end
-		return false
-	end
-	local function verifierDuel(maintenant)
-		if not duel.actif or maintenant < duel.prochain then return end
-		duel.prochain = maintenant + 0.3
-		if duel.gen ~= generationManche then
-			duel.gen = generationManche
-			table.clear(duel.vus)
-		end
-		local perso = joueur.Character
-		local hum = perso and perso:FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health <= 0 or auLobbyDuel(perso) then
-			table.clear(duel.vus)
-			return
-		end
-		local autres = 0
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= joueur then
-				local pp = p.Character
-				if pp and auLobbyDuel(pp) then
-					duel.vus[p] = nil
-				elseif pp and aCouteau(p) then
-					duel.vus[p] = true
-				end
-				if duel.vus[p] then autres = autres + 1 end
-			end
-		end
-		if not aCouteau(joueur) or (autres < 2 and not equipeDuel()) then return end
-		if etat.auto or etat.killAll or etat.tientAutreOutil() then return end
-		duel.prochain = maintenant + 1.5
-		if duel.annonce ~= generationManche then
-			duel.annonce = generationManche
-			if notifierInterface then notifierInterface("Bleu contre Rouge détecté : Kill All", Color3.fromRGB(255, 255, 255), "duel_" .. generationManche) end
-		end
-		duel.lancer()
-	end
-
 	carteBouton(pages["Combat"], "Kill All",
-		"Un seul geste, toute la map tombe",
+		"Coup instantané sur toute la map",
 		"KILL ALL", COL.VIOLET, lancerKillAll)
 
-	duel.lancer = lancerKillAll
-	interrupteur(pages["Combat"], "Kill All Bleu contre Rouge",
-		"Kill All automatique dès que ton couteau arrive", true,
-		function(v) duel.actif = v end)
-
 	interrupteur(pages["Combat"], "Auto Kill All",
-		"La chasse continue pendant que tu te balades", false,
+		"Tue toute la map en continu, tu bouges librement", false,
 		function(v)
 			etat.auto = v
 			if v then
@@ -4674,7 +4561,6 @@ do
 				revenir()
 			end
 		end
-		verifierDuel(maintenant)
 		local burst = maintenant < etat.jusqua
 		if not etat.killAll and not etat.auto and not burst then return end
 		-- Couteau en main obligatoire : on le ressort s'il manque.
@@ -4697,8 +4583,8 @@ do
 		frapper()
 	end)
 end
-section(pages["Visuel"], "Découvrir les rôles")
-flyControl.inters.chams = interrupteur(pages["Visuel"], "Chams", "Perce les ombres : chaque rôle a sa couleur", false, function(v)
+section(pages["Visuel"], "Rôles & Chams")
+flyControl.inters.chams = interrupteur(pages["Visuel"], "Chams", "Murder rouge, Sheriff bleu, Héros jaune, innocents verts", false, function(v)
 	rolesActifs = v
 	flyControl.Z.activer(v)
 	if not v then
@@ -4707,26 +4593,26 @@ flyControl.inters.chams = interrupteur(pages["Visuel"], "Chams", "Perce les ombr
 		flyControl.balayerChams(false)
 	end
 end)
-interrupteur(pages["Visuel"], "Chams arme tombée", "L'arme perdue brille : sois le premier dessus", false, function(v)
+interrupteur(pages["Visuel"], "Chams arme tombée", "Affiche l'arme tombée en jaune clair", false, function(v)
 	armeActive = v
 	if not v then retirerArme() end
 end)
-section(pages["Visuel"], "Localiser les joueurs")
-flyControl.inters.pseudos = interrupteur(pages["Visuel"], "Pseudo au-dessus de la tête", "Mets un nom sur chaque silhouette", false, function(v)
+section(pages["Visuel"], "Informations joueurs")
+flyControl.inters.pseudos = interrupteur(pages["Visuel"], "Pseudo au-dessus de la tête", "Affiche uniquement le pseudo au-dessus de chaque joueur", false, function(v)
 	nomsActifs = v
 	if not v then for p in pairs(etiquettes) do retirerEtiquette(p) end end
 end)
-flyControl.inters.traceurs = interrupteur(pages["Visuel"], "Traceurs", "Suis le fil jusqu'à tes cibles (chams requis)", false, function(v)
+flyControl.inters.traceurs = interrupteur(pages["Visuel"], "Traceurs", "Lignes vers le murder, le sheriff et le héros (chams requis)", false, function(v)
 	tracersActifs = v
 end)
-section(pages["Déplacement"], "Course et sauts")
-optionCurseur(pages["Déplacement"], "Vitesse de marche", "Fixe ton allure et laisse les autres derrière", 16, 120, vitesseVal, "",
+section(pages["Déplacement"], "Marche & saut")
+optionCurseur(pages["Déplacement"], "Vitesse de marche", "Modifie la vitesse de ton personnage", 16, 120, vitesseVal, "",
 	function(v)
 		vitesseOn = v
 		if not v and humanoide then humanoide.WalkSpeed = vitesseOrigine end
 	end,
 	function(v) vitesseVal = v end)
-optionCurseur(pages["Déplacement"], "Puissance de saut", "Prends de la hauteur d'un seul bond", 50, 250, sautVal, "",
+optionCurseur(pages["Déplacement"], "Puissance de saut", "Modifie la hauteur de tes sauts", 50, 250, sautVal, "",
 	function(v)
 		sautOn = v
 		if not v and humanoide then
@@ -4735,40 +4621,41 @@ optionCurseur(pages["Déplacement"], "Puissance de saut", "Prends de la hauteur 
 		end
 	end,
 	function(v) sautVal = v end)
-interrupteur(pages["Déplacement"], "Saut infini", "L'air devient ton escalier", sautInfiniOn, function(v)
+section(pages["Déplacement"], "Vol & noclip")
+flyControl.inters.fly = interrupteur(pages["Déplacement"], "Fly / Vol", "WASD/ZQSD ou flèches pour voler, vise avec la caméra, Espace/Ctrl pour monter/descendre", flyControl.flyOn, function(v)
+    flyControl.activerFly(v)
+end)
+optionCurseur(pages["Déplacement"], "Vitesse du Fly", "Règle la vitesse de déplacement en vol", 20, 180, flyControl.flySpeed, "", nil, function(v)
+    flyControl.setSpeed(v)
+end)
+flyControl.inters.noclip = interrupteur(pages["Déplacement"], "Noclip", "Traverse les murs et les joueurs (le sol te porte toujours)", flyControl.noclipOn, function(v)
+    flyControl.activerNoclip(v)
+end)
+optionCurseur(pages["Déplacement"], "Transparence du noclip", "Plus la valeur est haute, plus ton personnage est transparent (local)", 10, 95, flyControl.noclipTransp, "%", nil, function(v)
+    flyControl.setNoclipTransp(v)
+end)
+if flyControl.flyOn then flyControl.activerFly(true) end
+if flyControl.noclipOn then flyControl.activerNoclip(true) end
+section(pages["Visuel"], "Éclairage & ambiance")
+flyControl.inters.luminosite = interrupteur(pages["Visuel"], "Luminosité maximale", "Supprime l'ombre et éclaire toute la carte", false, function(v)
+	activerLuminosite(v)
+end)
+interrupteur(pages["Visuel"], "Mode disco", "La lumière de la map change de couleur", false, function(v)
+	activerDisco(v)
+end)
+section(pages["Déplacement"], "Physique")
+interrupteur(pages["Déplacement"], "Saut infini", "Saute autant de fois que tu veux, même en l'air", sautInfiniOn, function(v)
 	sautInfiniOn = v
 end)
-optionCurseur(pages["Déplacement"], "Gravité", "Deviens léger comme une ombre", 20, 300, gravVal, "",
+optionCurseur(pages["Déplacement"], "Gravité", "Plus la valeur est basse, plus tu flottes", 20, 300, gravVal, "",
 	function(v)
 		gravOn = v
 		if v then gravOrigine = workspace.Gravity else workspace.Gravity = gravOrigine end
 	end,
 	function(v) gravVal = v end)
-section(pages["Déplacement"], "Vol et traversée des murs")
-flyControl.inters.fly = interrupteur(pages["Déplacement"], "Fly / Vol", "Le ciel est à toi : ZQSD/flèches, Espace/Ctrl", flyControl.flyOn, function(v)
-    flyControl.activerFly(v)
-end)
-optionCurseur(pages["Déplacement"], "Vitesse du Fly", "De la brise à la tempête, choisis ton souffle", 20, 180, flyControl.flySpeed, "", nil, function(v)
-    flyControl.setSpeed(v)
-end)
-flyControl.inters.noclip = interrupteur(pages["Déplacement"], "Noclip", "Aucun mur ne t'arrête, le sol te porte", flyControl.noclipOn, function(v)
-    flyControl.activerNoclip(v)
-end)
-optionCurseur(pages["Déplacement"], "Transparence du noclip", "Fonds-toi dans le décor (sur ton écran)", 10, 95, flyControl.noclipTransp, "%", nil, function(v)
-    flyControl.setNoclipTransp(v)
-end)
-if flyControl.flyOn then flyControl.activerFly(true) end
-if flyControl.noclipOn then flyControl.activerNoclip(true) end
-section(pages["Visuel"], "Éclairage et ambiance")
-flyControl.inters.luminosite = interrupteur(pages["Visuel"], "Luminosité maximale", "Chasse l'obscurité de toute la carte", false, function(v)
-	activerLuminosite(v)
-end)
-interrupteur(pages["Visuel"], "Mode disco", "Transforme la map en piste de danse", false, function(v)
-	activerDisco(v)
-end)
 do
 local pageTP = pages["Joueurs"]
-section(pageTP, "Tous les joueurs de la partie").LayoutOrder = 99999
+section(pageTP, "Liste des joueurs").LayoutOrder = 99999
 local entrees = {}
 local flingVers
 flyControl.marquerArriveeManuelle = function()
@@ -5522,7 +5409,6 @@ flyControl.farm = {
 	eviterFarmeurs = valeurConfig("eviterFarmeursFarm", true),
 	flingFin = valeurConfig("flingFinOn", false),
 	resetPlein = valeurConfig("resetPleinOn", true),
-	invisible = valeurConfig("farmInvisibleOn", false),
 	arreter = nil,
 }
 local function construireAutoFarm()
@@ -5533,18 +5419,18 @@ local GRIS_PISTE = Color3.fromRGB(60, 60, 60)
 local BLEU_PISTE = Color3.fromRGB(255, 20, 50)
 local JAUNE_PIECE = Color3.fromRGB(255, 255, 255)
 local DISTANCE_CONTACT = 6
-local DUREE_CONTACT = 0.12
+local DUREE_CONTACT = 0.45
 local RAYON_LOBBY = 80
 local RAYON_ENGAGE = 1000
-local PROFONDEUR_SOUS_PIECE = 1.75
+local PROFONDEUR_SOUS_PIECE = 1
 local RAYON_MURDER = 30
 local ECHECS_SAC_PLEIN = 8
 local GRACE_PERTE = 1.5
 local COOLDOWN_RESET = 45
 local DELAI_ABANDON = 3
-local ACCEL = 200
-local GAIN_HYSTERESIS = 0.8
-local INTERVALLE_RECHECK = 0.2
+local ACCEL = 400
+local GAIN_HYSTERESIS = 0.55
+local INTERVALLE_RECHECK = 0.35
 local INTERVALLE_TOUCH = 0.02
 local PARAMS_RAYON_SOL = RaycastParams.new()
 PARAMS_RAYON_SOL.FilterType = Enum.RaycastFilterType.Exclude
@@ -5634,10 +5520,10 @@ local ligne4 = texte(panneau, { Size = UDim2.new(1, -72, 0, 14), Position = UDim
 local function interrupteurVert(nom, description, defaut, rappel)
     local cle = cleConfigControle(pageAF, nom, "farm_toggle")
     defaut = valeurConfig(cle, defaut)
-    local c = carte(pageAF, 68)
+    local c = carte(pageAF, 56)
 	texte(c, { Size = UDim2.new(1, -100, 0, 18), Position = UDim2.fromOffset(16, 10), Text = nom, Font = Enum.Font.GothamBold, TextSize = 13 })
-	texte(c, { Size = UDim2.new(1, -100, 0, 28), Position = UDim2.fromOffset(16, 29), Text = (flyControl.textes[nom] or {})[2] or description, TextColor3 = COL.MUET, TextSize = 11, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd })
-	local piste = creer("TextButton", { Size = UDim2.fromOffset(46, 24), Position = UDim2.new(1, -62, 0, 22), Text = "", AutoButtonColor = false, BackgroundColor3 = GRIS_PISTE }, c)
+	texte(c, { Size = UDim2.new(1, -100, 0, 16), Position = UDim2.fromOffset(16, 29), Text = description, TextColor3 = COL.MUET, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd })
+	local piste = creer("TextButton", { Size = UDim2.fromOffset(46, 24), Position = UDim2.new(1, -62, 0, 16), Text = "", AutoButtonColor = false, BackgroundColor3 = GRIS_PISTE }, c)
 	pilule(piste)
 	local rond = creer("Frame", { Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = COL.BLANC, BorderSizePixel = 0 }, piste)
 	pilule(rond)
@@ -5669,9 +5555,9 @@ local function curseurVert(nom, note, minimum, maximum, defaut, rappel)
     local valeurChargee = valeurConfig(cle, defaut)
     if type(valeurChargee) == "number" then defaut = bornerValeurCurseur(valeurChargee, minimum, maximum) end
     defaut = bornerValeurCurseur(defaut, minimum, maximum)
-    local c = carte(pageAF, 90)
+    local c = carte(pageAF, 78)
     texte(c, { Size = UDim2.new(1, -120, 0, 18), Position = UDim2.fromOffset(16, 10), Text = nom, Font = Enum.Font.GothamBold, TextSize = 13 })
-    texte(c, { Size = UDim2.new(1, -120, 0, 28), Position = UDim2.fromOffset(16, 29), Text = (flyControl.textes[nom] or {})[2] or note, TextColor3 = COL.MUET, TextSize = 10, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd })
+    texte(c, { Size = UDim2.new(1, -120, 0, 16), Position = UDim2.fromOffset(16, 29), Text = note, TextColor3 = COL.MUET, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd })
     local valeurLabel = creer("TextBox", {
         Size = UDim2.fromOffset(48, 22), Position = UDim2.new(1, -64, 0, 11),
         BackgroundColor3 = COL.CARTE_CLAIRE, Text = formaterValeurCurseur(defaut, ""),
@@ -5679,14 +5565,14 @@ local function curseurVert(nom, note, minimum, maximum, defaut, rappel)
         Font = Enum.Font.GothamBold, ClearTextOnFocus = false, TextEditable = true, MultiLine = false,
     }, c)
     coins(valeurLabel, 6)
-    local piste = creer("Frame", { Size = UDim2.new(1, -32, 0, 5), Position = UDim2.fromOffset(16, 70), BackgroundColor3 = GRIS_PISTE, BorderSizePixel = 0 }, c)
+    local piste = creer("Frame", { Size = UDim2.new(1, -32, 0, 5), Position = UDim2.fromOffset(16, 58), BackgroundColor3 = GRIS_PISTE, BorderSizePixel = 0 }, c)
     pilule(piste)
     local rempli = creer("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(255, 20, 50), BorderSizePixel = 0 }, piste)
     pilule(rempli)
     local rond = creer("Frame", { Size = UDim2.fromOffset(15, 15), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), BackgroundColor3 = COL.BLANC, BorderSizePixel = 0, ZIndex = 2 }, piste)
     creer("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 20, 50), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, rond)
 	pilule(rond)
-    local zone = creer("TextButton", { Size = UDim2.new(1, -32, 0, 24), Position = UDim2.fromOffset(16, 60), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, c)
+    local zone = creer("TextButton", { Size = UDim2.new(1, -32, 0, 24), Position = UDim2.fromOffset(16, 48), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, c)
     local valeurActuelle = nil
     local function placer(valeur)
         local rel = math.clamp((valeur - minimum) / math.max(maximum - minimum, 0.000001), 0, 1)
@@ -5846,11 +5732,7 @@ local function ajouterPiece(obj)
 	avaitTI[obj] = transmetteur ~= nil
 	touchTransmitterPresent[obj] = transmetteur ~= nil
 	piecesVivantes = piecesVivantes + 1
-	farmCfg.dansListe = farmCfg.dansListe or setmetatable({}, { __mode = "k" })
-	if not farmCfg.dansListe[obj] then
-		farmCfg.dansListe[obj] = true
-		piecesListe[#piecesListe + 1] = obj
-	end
+	piecesListe[#piecesListe + 1] = obj
 	return true
 end
 local function nomPieceRapide(nom)
@@ -5915,8 +5797,8 @@ local function connecterIndexWorkspace()
 			avaitTI[obj] = nil
 			touchTransmitterPresent[obj] = nil
 			piecesVivantes = math.max(0, piecesVivantes - 1)
-			-- On ne compte que les pièces que NOUS avons touchées (pas celles des autres joueurs).
-			if succes and farmCfg.enAttente[obj] then
+			if succes and racine and racine.Parent and not mancheTerminee and not latchFinManche
+				and (obj.Position - racine.Position).Magnitude < 14 then
 				succes(obj)
 			end
 		end)
@@ -5960,9 +5842,14 @@ local function construireIndex()
 	local generation = generationIndex
 	lancerTache(function()
 		while not fermee and armee and generation == generationIndex
-			and (not racine or not racine.Parent) do
+			and (not racine or not racine.Parent or (verifierLobbyPourIndex and verifierLobbyPourIndex())) do
 			task.wait(0.5)
 		end
+		if fermee or not armee or generation ~= generationIndex then
+			if generation == generationIndex then constructionIndex = false end
+			return
+		end
+		task.wait(1.5)
 		if fermee or not armee or generation ~= generationIndex then
 			if generation == generationIndex then constructionIndex = false end
 			return
@@ -5998,11 +5885,7 @@ local function compacterListe()
 	local neuve = {}
 	for i = 1, #piecesListe do
 		local p = piecesListe[i]
-		if piecesConnues[p] then
-			neuve[#neuve + 1] = p
-		else
-			farmCfg.dansListe[p] = nil
-		end
+		if piecesConnues[p] then neuve[#neuve + 1] = p end
 	end
 	piecesListe = neuve
 end
@@ -6042,11 +5925,6 @@ end
 -- Niveau de travail : le farm ne vise QUE les pièces situées à ce nombre de studs (au plus)
 -- au-dessus ou en dessous du personnage. Il ne monte donc plus jamais vers un autre étage / un toit.
 farmCfg.niveau = 7
--- Pièces touchées en attente de validation par le serveur (le personnage, lui, continue).
-farmCfg.enAttente = {}
-farmCfg.pieceDeLobby = function(pp)
-	return farmCfg.lobbyPos ~= nil and (pp - farmCfg.lobbyPos).Magnitude < 120
-end
 -- Vol d'attente : au début de la manche, le personnage reste en l'air (hauteur ci-dessous au-dessus du sol)
 -- jusqu'à ce que la première pièce soit détectée, puis se téléporte dessus et enchaîne le parcours.
 farmCfg.hauteurAttente = 1500
@@ -6144,7 +6022,7 @@ local function analyser(position)
 	nouveauBudgetSoutien()
 	for i = 1, #piecesListe do
 		local p = piecesListe[i]
-		if recoltable(p) and not farmCfg.pieceDeLobby(p.Position) then
+		if recoltable(p) then
 			local pp = p.Position
 			pieceAccessible(p, tAnalyse, true, pp)
 			do
@@ -6207,12 +6085,11 @@ farmCfg.reserver = function(liste)
 		if f.vitesse >= 2 or f.teleportation then
 			local depuis = f.positionPrevue or f.position
 			local sens = f.direction
-			local arrivee = 0
-			for _ = 1, 2 do
+			for _ = 1, 3 do
 				local choix, meilleur = nil, math.huge
 				for j = 1, #piecesListe do
 					local piece = piecesListe[j]
-					if recoltable(piece) then
+					if not reservees[piece] and recoltable(piece) then
 						local delta = piece.Position - depuis
 						local distance = delta.Magnitude
 						local cout = distance
@@ -6223,9 +6100,8 @@ farmCfg.reserver = function(liste)
 					end
 				end
 				if not choix then break end
+				reservees[choix] = true
 				local suivante = choix.Position
-				arrivee = arrivee + (suivante - depuis).Magnitude / math.max(f.vitesse, 16)
-				reservees[choix] = math.min(reservees[choix] or math.huge, arrivee)
 				if (suivante - depuis).Magnitude > 0.1 then sens = (suivante - depuis).Unit end
 				depuis = suivante
 			end
@@ -6261,8 +6137,7 @@ local function positionsFarmeurs()
 					local deltaTemps = math.max(0.05, t - hist.temps)
 					local delta = pos - hist.position
 					local distance = delta.Magnitude
-					-- Vitesse à plat : un saut ou une chute ne fait plus passer un joueur pour un farmeur.
-					local vitesse = Vector3.new(delta.X, 0, delta.Z).Magnitude / deltaTemps
+					local vitesse = distance / deltaTemps
 					local direction = distance > 0.05 and delta.Unit or nil
 					local okV, vPhysique = pcall(function() return rp.AssemblyLinearVelocity.Magnitude end)
 					vPhysique = okV and vPhysique or vitesse
@@ -6339,85 +6214,82 @@ local function distancePointSegment(point, debut, fin)
 	local alpha = math.clamp((point - debut):Dot(segment) / longueurCarree, 0, 1)
 	return (point - (debut + segment * alpha)).Magnitude
 end
--- Une pièce est laissée à un autre farmeur seulement s'il y arrivera avant nous.
+-- Une pièce est évitée si un autre farmeur est mieux placé pour l'atteindre,
+-- ou si elle se trouve directement sur sa trajectoire probable.
 local function pieceVolee(piece, pos, farmeurs)
 	if not farmCfg.eviterFarmeurs or not piece or not piece.Parent then return false end
 	local pp = piece.Position
 	local dMoi = (pp - pos).Magnitude
 	if dMoi < 6 then return false end
 	farmeurs = farmeurs or positionsFarmeurs()
-	local sonTemps = farmCfg.reservees[piece]
-	if sonTemps and sonTemps <= dMoi / math.max(farmCfg.vitesse, 10) + 0.3 then return true end
+	if farmCfg.reservees[piece] then return true end
+	local tMoi = dMoi / math.max(farmCfg.vitesse, 10)
 	for i = 1, #farmeurs do
 		local f = farmeurs[i]
 		local debut = f.position
 		local fin = f.positionPrevue or debut
+		local distanceTrajectoire = distancePointSegment(pp, debut, fin)
 		local dF = math.min((pp - debut).Magnitude, (pp - fin).Magnitude)
-		if dF < dMoi and (dF < 8 or distancePointSegment(pp, debut, fin) <= 8) then return true end
+		local vF = math.max(f.vitesse or 0, 16)
+		if distanceTrajectoire <= RAYON_TRAJECTOIRE_FARMEUR and dF < dMoi + 12 then return true end
+		if dF < RAYON_EXCLUSION_FARMEUR and dF < dMoi then return true end
+		if dF / vF + 0.30 < tMoi then return true end
 	end
 	return false
 end
--- Meilleure cible = le plus de pièces en le moins de temps : distance réelle, pièces groupées autour,
--- pas de demi-tour inutile, pas de croisement avec un farmeur.
 local function choisirCible(position, murderPos)
 	local t = os.clock()
 	nouveauBudgetSoutien()
+	local meilleure, meilleurCout = nil, math.huge
+	local meilleureDifferee, meilleurCoutDiffere = nil, math.huge
 	local farmeurs = farmCfg.eviterFarmeurs and positionsFarmeurs() or {}
-	local candidats = {}
 	for i = 1, #piecesListe do
 		local p = piecesListe[i]
 		local finAbandon = abandonnees[p]
-		if not (finAbandon and finAbandon > t) and not farmCfg.enAttente[p] and recoltable(p) then
+		local enDelai = finAbandon and finAbandon > t
+		-- Pièce abandonnée (introuvable / non ramassable) : on l'ignore vraiment pendant son délai,
+		-- sinon elle passait toujours avant les autres étages et le farm n'y allait jamais.
+		local ecartee = finAbandon and (finAbandon - t) > 2
+		if not ecartee and recoltable(p) then
 			local pp = p.Position
 			if math.abs(pp.Y - referenceY) <= farmCfg.margeVerticale
 				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau)
-				and not farmCfg.pieceDeLobby(pp)
 				and not pieceDangereuse(pp, murderPos)
 				and pieceAccessible(p, t, true, pp) == true then
-				candidats[#candidats + 1] = { p = p, pp = pp }
+				-- Toujours la pièce la plus proche : distance réellement parcourue
+				-- (horizontale, puis verticale), sans bonus ni malus d'étage.
+				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
+				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
+				local volee = pieceVolee(p, position, farmeurs)
+				local penalite = (enDelai and 18 or 0) + (volee and 500 or 0)
+				if math.abs(pp.Y - position.Y) > farmCfg.niveau then farmCfg.autreEtage[p] = true end
+				if penalite == 0 then
+					if cout < meilleurCout then
+						meilleure, meilleurCout = p, cout
+					end
+				elseif cout + penalite < meilleurCoutDiffere then
+					meilleureDifferee = p
+					meilleurCoutDiffere = cout + penalite
+				end
 			end
 		end
 	end
-	local meilleure, meilleurScore, scoreCible = nil, math.huge, nil
-	for i = 1, #candidats do
-		local c = candidats[i]
-		local dx, dy, dz = c.pp.X - position.X, c.pp.Y - position.Y, c.pp.Z - position.Z
-		local plat = math.sqrt(dx * dx + dz * dz)
-		local voisines = 0
-		for j = 1, #candidats do
-			if j ~= i and (candidats[j].pp - c.pp).Magnitude <= 15 then
-				voisines = voisines + 1
-				if voisines >= 5 then break end
-			end
-		end
-		local score = (plat + math.abs(dy) * 1.2 + 6) / (1 + 0.18 * voisines)
-		if plat > 1 then
-			local dot = (dx * derniereDirection.X + dz * derniereDirection.Z) / plat
-			score = score * (1.12 - 0.12 * dot)
-		end
-		for k = 1, #farmeurs do
-			local prevu = farmeurs[k].positionPrevue or farmeurs[k].position
-			if distancePointSegment(prevu, position, c.pp) < 8 then score = score * 1.35 break end
-		end
-		if pieceVolee(c.p, position, farmeurs) then score = score + 1000 end
-		if math.abs(dy) > farmCfg.niveau then farmCfg.autreEtage[c.p] = true end
-		if c.p == cible then scoreCible = score end
-		if score < meilleurScore then meilleure, meilleurScore = c.p, score end
-	end
-	farmCfg.scoreCible, farmCfg.scoreMeilleur = scoreCible, meilleurScore
-	if meilleure then
+	-- La cible reste la pièce admissible la plus proche ; les pièces concurrentes sont déjà écartées.
+	if meilleure or meilleureDifferee then
 		farmCfg.cibleSecours = nil
-		return meilleure
+		return meilleure or meilleureDifferee
 	end
-	-- Plus rien de "propre" : la pièce récoltable la plus proche, sans les filtres d'appui et d'abandon.
+	-- Plus rien de "propre" : plutôt que de rester bloqué, on va chercher la pièce récoltable la plus
+	-- proche, même loin, sans les filtres de hauteur, d'appui, d'abandon ou de stabilité.
 	local secours, coutSecours = nil, math.huge
 	for i = 1, #piecesListe do
 		local p = piecesListe[i]
-		if not farmCfg.enAttente[p] and recoltable(p) then
+		if recoltable(p) then
 			local pp = p.Position
-			if not pieceDangereuse(pp, murderPos) and not farmCfg.pieceDeLobby(pp)
+			if not pieceDangereuse(pp, murderPos)
 				and not (t < farmCfg.etageBloque and math.abs(pp.Y - position.Y) > farmCfg.niveau) then
-				local cout = (pp - position).Magnitude
+				local dx, dy, dz = pp.X - position.X, pp.Y - position.Y, pp.Z - position.Z
+				local cout = math.sqrt(dx * dx + dz * dz) + math.abs(dy)
 				if pieceVolee(p, position, farmeurs) then cout = cout + 500 end
 				if cout < coutSecours then secours, coutSecours = p, cout end
 			end
@@ -6585,7 +6457,7 @@ function rayonSolide(origine, direction, params)
 	for _ = 1, 6 do
 		local hit = workspace:Raycast(origine, direction, params)
 		if not hit then return nil end
-		if hit.Instance.CanCollide and hit.Instance.Transparency < 0.95 then return hit end
+		if hit.Instance.CanCollide then return hit end
 		table.insert(exclusions, hit.Instance)
 		params.FilterDescendantsInstances = exclusions
 	end
@@ -6605,7 +6477,7 @@ function posePropre(r)
 	local hauteurPerso = 6
 	if perso then
 		local ok, taille = pcall(function() return perso:GetExtentsSize() end)
-		if ok and taille then hauteurPerso = math.max(6, taille.Y) end
+		if ok and taille then hauteurPerso = math.max(4, taille.Y) end
 	end
 	local sol = rayonSolide(pos + Vector3.new(0, 4, 0), Vector3.new(0, -2000, 0), params)
 	if not sol then sol = rayonSolide(pos, Vector3.new(0, -2000, 0), params) end
@@ -6621,55 +6493,6 @@ function posePropre(r)
 	local p = Vector3.new(pos.X, y, pos.Z)
 	return CFrame.lookAt(p, p + regard.Unit)
 end
--- Sol solide sous un point (personnages ignorés).
-farmCfg.solSous = function(point, haut, portee)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.IgnoreWater = true
-	local exclusions = {}
-	for _, j in ipairs(Players:GetPlayers()) do
-		if j.Character then exclusions[#exclusions + 1] = j.Character end
-	end
-	params.FilterDescendantsInstances = exclusions
-	return rayonSolide(point + Vector3.new(0, haut, 0), Vector3.new(0, -(haut + portee), 0), params)
-end
--- Position debout garantie sur une surface : sous lui, dernier sol connu, départ du farm,
--- pièces proches, puis lobby. Ne renvoie jamais un point au-dessus du vide.
-farmCfg.poser = function(r)
-	local points = { { r.Position, 6, 30 } }
-	if farmCfg.dernierSolSur then points[#points + 1] = { farmCfg.dernierSolSur, 6, 8 } end
-	if referenceCFrame then points[#points + 1] = { referenceCFrame.Position, 6, 10 } end
-	local proches = {}
-	for i = 1, #piecesListe do
-		local p = piecesListe[i]
-		if recoltable(p) then proches[#proches + 1] = p.Position end
-	end
-	local ici = r.Position
-	table.sort(proches, function(a, b) return (a - ici).Magnitude < (b - ici).Magnitude end)
-	for i = 1, math.min(3, #proches) do points[#points + 1] = { proches[i], 1, 12 } end
-	local position
-	for _, c in ipairs(points) do
-		local sol = farmCfg.solSous(c[1], c[2], c[3])
-		if sol then position = sol.Position + Vector3.new(0, 3.5, 0) break end
-	end
-	position = position or trouverLobby().Position
-	local regard = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z)
-	if regard.Magnitude < 0.05 then regard = Vector3.new(0, 0, -1) end
-	return CFrame.lookAt(position, position + regard.Unit)
-end
--- Mode Invisible : libère la cachette sous le lobby (retour = true : remonte au lobby).
-farmCfg.quitterCache = function(retour)
-	if not farmCfg.cachePos then return end
-	farmCfg.cachePos = nil
-	farmCfg.reinitAttente(false)
-	farmCfg.dernierePos, farmCfg.etaitAuLobby = nil, nil
-	if retour and farmCfg.cacheRetour and racine and racine.Parent then
-		pcall(function()
-			racine.AssemblyLinearVelocity = Vector3.zero
-			racine.CFrame = farmCfg.cacheRetour
-		end)
-	end
-end
 -- Réinitialise tous les états d'attente en hauteur (désactivation du farm, fin de manche, respawn...).
 -- retourSol = true : si le personnage est encore en l'air, on le repose au sol.
 farmCfg.reinitAttente = function(retourSol)
@@ -6684,11 +6507,7 @@ farmCfg.reinitAttente = function(retourSol)
 		pcall(function()
 			racine.AssemblyLinearVelocity = Vector3.zero
 			racine.AssemblyAngularVelocity = Vector3.zero
-			if farmCfg.solSous(sol, 6, 10) then
-				racine.CFrame = CFrame.new(sol)
-			else
-				racine.CFrame = farmCfg.poser(racine)
-			end
+			racine.CFrame = CFrame.new(sol)
 		end)
 	end
 	if farmCfg.noclipAttente then
@@ -6735,8 +6554,7 @@ local function quitterFarm()
 		pcall(function()
 			r.AssemblyLinearVelocity = Vector3.zero
 			r.AssemblyAngularVelocity = Vector3.zero
-			farmCfg.sortie = farmCfg.poser(r)
-			r.CFrame = farmCfg.sortie
+			r.CFrame = posePropre(r)
 			r.AssemblyLinearVelocity = Vector3.zero
 			r.AssemblyAngularVelocity = Vector3.zero
 		end)
@@ -6756,17 +6574,13 @@ local function quitterFarm()
 			h:ChangeState(Enum.HumanoidStateType.GettingUp)
 		end)
 		lancerTache(function()
-			for i = 1, 10 do
-				task.wait(i <= 4 and 0.05 or 0.2)
+			for _ = 1, 8 do
+				task.wait(0.05)
 				if enFarm or flyControl.flyOn or flingActif then return end
-				if r and r.Parent and h.Health > 0 then
+				if r and r.Parent then
 					pcall(function()
-						-- Plus de sol sous lui (map retirée, vide) : on le repose ailleurs.
-						if not farmCfg.solSous(r.Position, 1, 12) then
-							r.CFrame = farmCfg.poser(r)
-							r.AssemblyLinearVelocity = Vector3.zero
-							r.AssemblyAngularVelocity = Vector3.zero
-						end
+						r.AssemblyLinearVelocity = Vector3.zero
+						r.AssemblyAngularVelocity = Vector3.zero
 					end)
 				end
 			end
@@ -6806,11 +6620,11 @@ restaurerPositionFinManche = function()
 		return
 	end
 	local r, h = racine, humanoide
-	if not r or not r.Parent or not h or not h.Parent or h.Health <= 0 or farmCfg.cachePos then return end
+	if not r or not r.Parent or not h or not h.Parent or h.Health <= 0 then return end
 	pcall(function()
 		r.AssemblyLinearVelocity = Vector3.zero
 		r.AssemblyAngularVelocity = Vector3.zero
-		r.CFrame = farmCfg.poser(r)
+		r.CFrame = posePropre(r)
 		r.AssemblyLinearVelocity = Vector3.zero
 		r.AssemblyAngularVelocity = Vector3.zero
 		h.PlatformStand = false
@@ -6859,12 +6673,6 @@ local function nouvelleManche()
 	sacPlein = false
 	resetFaitManche = false
 	echecs = 0
-	flyControl.sac = nil
-	table.clear(farmCfg.enAttente)
-	if os.clock() - (etatResetSac.dernierReset or 0) > COOLDOWN_RESET then
-		etatResetSac.sacPlein = false
-		etatResetSac.resetFait = false
-	end
 	table.clear(abandonnees)
 	table.clear(farmCfg.essais)
 	table.clear(farmCfg.reservees)
@@ -6937,68 +6745,6 @@ local function guiVisible(o)
 	end
 	return true
 end
--- Écran de victoire : un texte "victoire / wins..." qui APPARAÎT pendant le farm. Les textes déjà
--- affichés au départ (tableaux de scores) et ceux qui contiennent un chiffre sont ignorés.
-farmCfg.victoireAffichee = function()
-	local pg = joueur:FindFirstChildOfClass("PlayerGui")
-	if not pg then return false end
-	-- La liste des textes est construite une seule fois puis complétée au fil de l'eau.
-	local labels = farmCfg.labels
-	if not labels or farmCfg.labelsGui ~= pg then
-		labels = setmetatable({}, { __mode = "k" })
-		farmCfg.labels, farmCfg.labelsGui = labels, pg
-		for _, o in ipairs(pg:GetDescendants()) do
-			if o:IsA("TextLabel") then labels[o] = true end
-		end
-		if farmCfg.labelsConn then deconnecter(farmCfg.labelsConn) end
-		farmCfg.labelsConn = connecter(pg.DescendantAdded, function(o)
-			if o:IsA("TextLabel") then labels[o] = true end
-		end)
-	end
-	local base = farmCfg.textesVictoire
-	local premierPassage = base == nil
-	if premierPassage then
-		base = setmetatable({}, { __mode = "k" })
-		farmCfg.textesVictoire = base
-	end
-	local vu = false
-	farmCfg.textesLus = farmCfg.textesLus or setmetatable({}, { __mode = "k" })
-	farmCfg.textesMots = farmCfg.textesMots or setmetatable({}, { __mode = "k" })
-	local lus, mots = farmCfg.textesLus, farmCfg.textesMots
-	for o in pairs(labels) do
-		if o.Parent then
-			local brut = o.Text
-			local mot = mots[o]
-			if lus[o] ~= brut then
-				local txt = " " .. string.lower(brut) .. " "
-				mot = not string.find(txt, "%d") and (string.find(txt, "%f[%a]victory%f[%A]")
-					or string.find(txt, "%f[%a]victoire%f[%A]") or string.find(txt, "%f[%a]wins%f[%A]")
-					or string.find(txt, "%f[%a]you win%f[%A]") or string.find(txt, "%f[%a]defeat%f[%A]")
-					or string.find(txt, "défaite", 1, true)) and true or false
-				lus[o], mots[o] = brut, mot
-			end
-			local ecran = mot and o:FindFirstAncestorWhichIsA("ScreenGui")
-			if ecran and ecran.Enabled and ecran ~= gui and not string.find(ecran.Name, "Tenebres", 1, true)
-				and o.TextTransparency < 0.9 and guiVisible(o) then
-				if not base[o] then vu = true end
-				if premierPassage then base[o] = true end
-			else
-				base[o] = nil
-			end
-		else
-			labels[o] = nil
-		end
-	end
-	return vu and not premierPassage
-end
-farmCfg.mapPresente = function(t)
-	local c = farmCfg.conteneur
-	if c and c:IsDescendantOf(workspace) then return true end
-	if t < (farmCfg.prochainConteneur or 0) then return false end
-	farmCfg.prochainConteneur = t + 0.5
-	farmCfg.conteneur = workspace:FindFirstChild("CoinContainer", true)
-	return farmCfg.conteneur ~= nil
-end
 local sacsCache, tRechercheSacs = nil, 0
 local function sacPleinUI(force)
 	local pg = joueur:FindFirstChildOfClass("PlayerGui")
@@ -7024,17 +6770,6 @@ local function sacPleinUI(force)
 		end
 	end
 	return false
-end
--- Tue réellement le personnage : la posture du farm (PlatformStand / Physics) pouvait l'en empêcher.
-farmCfg.tuer = function(h)
-	if enFarm then quitterFarm() end
-	pcall(function()
-		h.PlatformStand = false
-		h:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
-		h.Health = 0
-		h:ChangeState(Enum.HumanoidStateType.Dead)
-	end)
-	pcall(function() h.Parent:BreakJoints() end)
 end
 local function resetAutoFarmSilencieux(h)
     -- Verrou local + partagé : empêche deux instances du script de tuer le personnage.
@@ -7085,76 +6820,34 @@ local function resetAutoFarmSilencieux(h)
         task.delay(1.5, libererVerrou)
     end)
     task.delay(5, libererVerrou)
-    farmCfg.tuer(h)
+    pcall(function() h.Health = 0 end)
 end
 local function sacPleinDetecte(h)
 	if sacPlein then return end
 	sacPlein = true
-	resetFaitManche = true
 	notif("Sac plein", COL.ORANGE)
-	if not farmCfg.resetPlein then
+	if etatResetSac.sacPlein then return end
+	etatResetSac.sacPlein = true
+	resetFaitManche = true
+	-- Le reset est prioritaire sur le fling : sinon flingSacEnCours bloquait
+	-- systématiquement le reset alors que les deux options étaient activées.
+	if farmCfg.resetPlein then
+		if etatResetSac.resetFait or etatResetSac.resetEnCours then return end
+		local maintenant = os.clock()
+		if (maintenant - (etatResetSac.dernierReset or 0)) <= COOLDOWN_RESET then
+			return
+		end
+		etatResetSac.resetFait = true
+		etatResetSac.recoltesApresReset = 0
+		resetEffectue = true
+		etatResetSac.dernierReset = maintenant
+		dernierReset = maintenant
+		notif("Sac plein : reset", COL.ORANGE)
+		warn(string.format("[Tenebres #%s] reset sac plein à %.1f s", ID_INSTANCE, maintenant))
+		resetAutoFarmSilencieux(h)
+	else
 		flingMurderJusquAuBout()
-		return
 	end
-	-- Un seul reset par personnage ; pas() réessaie tant que ce personnage est encore en vie.
-	farmCfg.resetPerso, farmCfg.resetT, farmCfg.resetEssais = h.Parent, os.clock(), 1
-	etatResetSac.dernierReset = farmCfg.resetT
-	notif("Sac plein : reset", COL.ORANGE)
-	resetAutoFarmSilencieux(h)
-end
--- Ramassage sans arrêt : on touche la pièce et on repart ; la validation est vérifiée ensuite.
-farmCfg.toucher = function(piece, t)
-	if farmCfg.enAttente[piece] then return end
-	farmCfg.enAttente[piece] = { debut = t, rappel = t }
-	ramasser(piece)
-end
-farmCfg.verifierAttente = function(t, r)
-	for piece, info in pairs(farmCfg.enAttente) do
-		if not recoltable(piece) then
-			farmCfg.enAttente[piece] = nil
-			succes(piece)
-		elseif t - info.debut < 1.2 then
-			if t - info.rappel >= 0.1 and (piece.Position - r.Position).Magnitude <= DISTANCE_CONTACT + 2 then
-				info.rappel = t
-				ramasser(piece)
-			end
-		else
-			farmCfg.enAttente[piece] = nil
-			local essais = (farmCfg.essais[piece] or 0) + 1
-			farmCfg.essais[piece] = essais
-			abandonnees[piece] = t + (essais >= 3 and 8 or 1.5)
-			if essais >= 3 then farmCfg.echecEtage(piece, t) end
-			if avaitTI[piece] then echecs = echecs + 1 end
-		end
-	end
-end
--- Toutes les pièces à portée sur le trajet sont prises, pas seulement la cible.
-farmCfg.ramasserProches = function(pos, t)
-	for i = 1, #piecesListe do
-		local p = piecesListe[i]
-		local pp = p.Position
-		if (pp - pos).Magnitude <= DISTANCE_CONTACT and pos.Y <= pp.Y + 1 then
-			if not farmCfg.enAttente[p] and not (abandonnees[p] and abandonnees[p] > t) and recoltable(p) then
-				-- Une pièce réutilisée par le jeu doit pouvoir être recomptée.
-				piecesCompteesFarm[p] = nil
-				farmCfg.toucher(p, t)
-			end
-		end
-	end
-end
--- Hauteur de passage sous une pièce : 1,75 stud sous le sol.
-farmCfg.profondeur = function(piece)
-	local cp = piece.Position
-	local exclusions = {}
-	if joueur.Character then exclusions[#exclusions + 1] = joueur.Character end
-	exclusions[#exclusions + 1] = piece.Parent ~= workspace and piece.Parent or piece
-	PARAMS_RAYON_SOL.FilterDescendantsInstances = exclusions
-	local sol = rayonSolide(cp + Vector3.new(0, 0.5, 0), Vector3.new(0, -8, 0), PARAMS_RAYON_SOL)
-	-- Map pas encore chargée : une pièce est d'ordinaire à 3 studs du sol (3 + 1,75).
-	if not sol then return cp.Y - 4.75 end
-	farmCfg.dernierSolSur = sol.Position
-	-- Le plafond cp.Y - 5.8 ne sert que si la pièce est trop haute pour être atteinte.
-	return math.max(sol.Position.Y - PROFONDEUR_SOUS_PIECE, cp.Y - 5.8)
 end
 local cibleRaycastSolCachee, prochainRaycastSol, viseeSolCachee = nil, 0, nil
 farmCfg.surv = nil
@@ -7209,39 +6902,7 @@ local function pas(dt)
 		prochainCompact = t + 5
 		compacterListe()
 	end
-	-- Reset demandé : on insiste tant que l'ancien personnage est en vie.
-	if farmCfg.resetPerso then
-		if farmCfg.resetPerso ~= perso or (farmCfg.resetEssais or 0) >= 5 then
-			farmCfg.resetPerso = nil
-		else
-			if t - farmCfg.resetT >= 1.5 then
-				farmCfg.resetT, farmCfg.resetEssais = t, farmCfg.resetEssais + 1
-				farmCfg.tuer(h)
-			end
-			etatTexte = "Sac plein : reset en cours"
-			return
-		end
-	end
-	farmCfg.lobbyPos = lobbyCentreCache or farmCfg.lobbyPos
-	farmCfg.verifierAttente(t, r)
-	-- Caché sous le lobby = toujours "au lobby" (sinon une fausse nouvelle manche se déclenchait).
-	local vraiLobby = estAuLobby()
-	local auLobby = vraiLobby or (farmCfg.cachePos ~= nil and (r.Position - farmCfg.cachePos).Magnitude <= 30)
-	if not enFarm and not auLobby and not farmCfg.hoverPos and h.FloorMaterial ~= Enum.Material.Air then
-		farmCfg.dernierSolSur = r.Position - Vector3.new(0, 3, 0)
-	end
-	-- Sac plein : vérifié en permanence (compteur du jeu, interface, ou échecs répétés).
-	if t >= prochainSac then
-		prochainSac = t + 0.5
-		if aFarme and not sacPlein and not auLobby then
-			local sac = flyControl.sac
-			if (sac and sac.n >= sac.max) or (recoltesManche >= 10 and sacPleinUI() == true)
-				or (echecs >= ECHECS_SAC_PLEIN and recoltesManche >= 30) then
-				sacPleinDetecte(h)
-				if farmCfg.resetPerso then return end
-			end
-		end
-	end
+	local auLobby = estAuLobby()
 	if latchFinManche then
 		if auLobby then
 			vuLobbyApresFin = true
@@ -7275,99 +6936,13 @@ local function pas(dt)
 			finMurder = true
 		end
 	end
-	-- Le tueur absent ne suffit plus : seule la victoire (ou le retour au lobby) termine la manche.
-	if enFarm and not latchFinManche and t >= (farmCfg.prochaineVictoire or 0) then
-		farmCfg.prochaineVictoire = t + 0.5
-		local _, victoire = DIAG.mesure("victoire", farmCfg.victoireAffichee)
-		if victoire == true then
-			latchFinManche, tFinManche = true, t
-			notif("Victoire détectée : sortie du sol", VERT_ON)
-		end
-	elseif not enFarm then
-		farmCfg.textesVictoire = nil
-	end
-	local finManche = latchFinManche
+	local finManche = finMurder or latchFinManche
 	if restantes < restantesAvant then derniereRecolte = t end
 	restantesAvant = restantes
-	if enFarm and restantes > 0 and t - derniereRecolte > DELAI_SANS_RECOLTE then
+	if enFarm and t - derniereRecolte > DELAI_SANS_RECOLTE then
 		pauseStallJusqua = t + 6
 		derniereRecolte = t
 		farmCfg.relancer(t)
-	end
-	-- Mode Invisible : au lobby, on reste caché 150 studs en dessous jusqu'au début de la manche.
-	do
-		local lobby = farmCfg.invisible and not enFarm and not flyControl.flyOn and farmCfg.lobbyPos
-		local cache = farmCfg.cachePos
-		-- Une chute n'est pas un TP du serveur : seul un grand écart de côté ou vers le haut l'est.
-		if cache and (Vector3.new(r.Position.X - cache.X, 0, r.Position.Z - cache.Z).Magnitude > 30
-			or r.Position.Y - cache.Y > 30) then
-			-- Début de manche : on relâche et l'attente prend le relais.
-			farmCfg.quitterCache(false)
-			if not vraiLobby then farmCfg.attendPremiere, farmCfg.tpMap = true, true end
-		elseif cache and not lobby then
-			farmCfg.quitterCache(true)
-		elseif lobby and (cache or auLobby) then
-			-- Secours si le TP du serveur n'est pas vu : la manche tourne et nous y avons un rôle.
-			if cache and restantes > 0 and not latchFinManche and rolesServeur[joueur.Name]
-				and farmCfg.mortManche ~= generationManche
-				and not joueursElimines[joueur.Name] then
-				farmCfg.mancheVueDepuis = farmCfg.mancheVueDepuis or t
-				if t - farmCfg.mancheVueDepuis >= 5 then
-					farmCfg.mancheVueDepuis = nil
-					farmCfg.quitterCache(false)
-					farmCfg.attendPremiere = true
-					return
-				end
-			else
-				farmCfg.mancheVueDepuis = nil
-			end
-			if not cache then
-				farmCfg.reinitAttente(false)
-				farmCfg.cacheRetour = CFrame.new(lobby + Vector3.new(0, 5, 0))
-				cache = Vector3.new(lobby.X, math.max(lobby.Y - 150, workspace.FallenPartsDestroyHeight + 60), lobby.Z)
-				farmCfg.cachePos = cache
-			end
-			-- Vol statique, identique au mode attente : vitesse nulle, bien droit, animations figées, noclip.
-			local bv, bg = farmCfg.hoverBV, farmCfg.hoverBG
-			if not (bv and bv.Parent == r) then
-				if bv then pcall(function() bv:Destroy() end) end
-				bv = Instance.new("BodyVelocity")
-				bv.Name = "TenebresAttenteVel"
-				bv.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-				bv.P = 1e5
-				bv.Velocity = Vector3.zero
-				bv.Parent = r
-				farmCfg.hoverBV = bv
-			end
-			if not (bg and bg.Parent == r) then
-				if bg then pcall(function() bg:Destroy() end) end
-				bg = Instance.new("BodyGyro")
-				bg.Name = "TenebresAttenteGyro"
-				bg.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-				bg.P = 1e5
-				bg.D = 1e3
-				bg.Parent = r
-				farmCfg.hoverBG = bg
-			end
-			if t >= (farmCfg.prochaineFigeAttente or 0) then
-				farmCfg.prochaineFigeAttente = t + 0.1
-				farmCfg.animFigee = true
-				figerAnimations(r.Parent, h)
-				if not flyControl.noclipOn then
-					noclipParFarm = true
-					farmCfg.noclipAttente = true
-					flyControl.activerNoclip(true, true)
-				end
-			end
-			local droit = CFrame.lookAt(cache, cache + Vector3.new(0, 0, -1))
-			bv.Velocity = Vector3.zero
-			bg.CFrame = droit
-			r.AssemblyLinearVelocity = Vector3.zero
-			r.AssemblyAngularVelocity = Vector3.zero
-			if (r.Position - cache).Magnitude > 3 then r.CFrame = droit end
-			etatTexte = "Invisible : caché sous le lobby"
-			return
-		end
 	end
 	-- Détection directe du TP sur la map (utile pour la toute première manche après le lancement du
 	-- script, où aucune "nouvelle manche" n'est annoncée) : sortie du lobby ou grand saut de position.
@@ -7375,12 +6950,6 @@ local function pas(dt)
 		local pos0 = r.Position
 		local saut = farmCfg.dernierePos and (pos0 - farmCfg.dernierePos).Magnitude or 0
 		local quitteLobby = farmCfg.etaitAuLobby == true and not auLobby
-		-- TP sur la map vu (grand saut hors du lobby) ; le retour au lobby l'annule.
-		if vraiLobby and not farmCfg.hoverPos then
-			farmCfg.tpMap = false
-		elseif saut > 80 and not auLobby and not farmCfg.hoverPos and not flyControl.flyOn then
-			farmCfg.tpMap = true
-		end
 		if armee and not enFarm and not farmCfg.attendPremiere and not farmCfg.hoverPos
 			and not mort and not horsManche and not finManche and not sacPlein and not flingActif
 			and (quitteLobby or (saut > 80 and not auLobby)) then
@@ -7392,17 +6961,14 @@ local function pas(dt)
 	-- Vol d'attente au début de la manche (uniquement si l'Auto Farm est activé) : fly statique, bien droit,
 	-- au-dessus de la map, sans noclip ni posture de farm. Dès la première pièce détectée : TP dessus,
 	-- puis passage propre au farm normal.
-	local enJeu = farmCfg.tpMap == true
-		or (rolesServeur[joueur.Name] ~= nil and not joueursElimines[joueur.Name])
 	if farmCfg.attendPremiere then
 		if not armee or mort or horsManche or finManche or flingActif or enFarm then
 			farmCfg.reinitAttente(true)
-		elseif enJeu and not auLobby and not sacPlein and t >= pauseStallJusqua and not flyControl.flyOn and not enFarm then
+		elseif not auLobby and not sacPlein and t >= pauseStallJusqua and not flyControl.flyOn and not enFarm then
 			if not farmCfg.hoverPos then
 				local okP, pose = pcall(posePropre, r)
 				local sol = (okP and pose) and pose.Position or r.Position
 				farmCfg.hoverSol = sol
-				farmCfg.sansSol = farmCfg.solSous(r.Position, 4, 60) == nil
 				-- 1500 studs au-dessus du sol ET 15000 studs sur le côté, mesurés depuis le bord de la map
 				local droite = Vector3.new(r.CFrame.RightVector.X, 0, r.CFrame.RightVector.Z)
 				droite = droite.Magnitude > 0.05 and droite.Unit or Vector3.new(1, 0, 0)
@@ -7470,16 +7036,6 @@ local function pas(dt)
 			end
 			local premiere = nil
 			if restantes > 0 then
-				-- Parti sans sol sous les pieds : le niveau de référence vient des pièces elles-mêmes.
-				if farmCfg.sansSol then
-					for i = 1, #piecesListe do
-						local p = piecesListe[i]
-						if recoltable(p) and not farmCfg.pieceDeLobby(p.Position) then
-							farmCfg.hoverSol, referenceY = p.Position, p.Position.Y
-							break
-						end
-					end
-				end
 				premiere = choisirCible(farmCfg.hoverSol, positionMurder())
 			end
 			if premiere then
@@ -7489,15 +7045,16 @@ local function pas(dt)
 				pcall(function()
 					r.AssemblyLinearVelocity = Vector3.zero
 					r.AssemblyAngularVelocity = Vector3.zero
-					farmCfg.premiereY = farmCfg.profondeur(premiere)
-					r.CFrame = cframeOriente(Vector3.new(cp0.X, farmCfg.premiereY, cp0.Z))
+					r.CFrame = cframeOriente(Vector3.new(cp0.X, cp0.Y + 1, cp0.Z))
 				end)
 				entrerFarm(r, h)
+				-- Dans le même tick : on passe tout de suite SOUS le sol, le personnage n'est jamais vu sur la map.
+				pcall(function()
+					r.AssemblyLinearVelocity = Vector3.zero
+					r.CFrame = cframeOriente(Vector3.new(cp0.X, (referenceY or cp0.Y) - 3.35 - 1.25, cp0.Z))
+				end)
 				farmCfg.surv = nil
 				cible = premiere
-				distanceMin = 0
-				referenceY = cp0.Y
-				farmCfg.premiere, farmCfg.premiereT, farmCfg.premiereTouche = premiere, t, 0
 				enContact = false
 				tempsContact = 0
 				derniereDistance, tempsSansProgres = math.huge, 0
@@ -7512,52 +7069,14 @@ local function pas(dt)
 			end
 		end
 	end
-	-- Juste après le TP depuis les airs, le serveur met un instant à voir le personnage : on reste
-	-- sous la première pièce en la touchant jusqu'à ce qu'elle soit prise, puis on enchaîne.
-	if farmCfg.premiere then
-		local p = farmCfg.premiere
-		local actif = enFarm and not sacPlein and not mort and not latchFinManche
-		-- Le jeu confirme le ramassage par son signal, souvent avant de retirer la pièce.
-		local confirme = (flyControl.dernierRamassage or 0) > farmCfg.premiereT
-		if actif and not confirme and recoltable(p) and t - farmCfg.premiereT < 0.6 then
-			local cp = p.Position
-			if maintien and maintien.Parent then maintien.Velocity = Vector3.zero end
-			r.CFrame = cframeOriente(Vector3.new(cp.X, farmCfg.premiereY or farmCfg.profondeur(p), cp.Z))
-			if t >= farmCfg.premiereTouche then
-				farmCfg.premiereTouche = t + 0.05
-				ramasser(p)
-			end
-			derniereRecolte = t
-			etatTexte = "Première pièce"
-			return
-		end
-		farmCfg.premiere = nil
-		if actif and (confirme or not recoltable(p)) then
-			-- Évite de la viser à nouveau pendant que le jeu la retire.
-			if recoltable(p) then abandonnees[p] = t + 3 end
-			piecesCompteesFarm[p] = nil
-			succes(p)
-			cible, prochainRecheck = nil, 0
-		elseif actif then
-			-- Pas encore validée : on part quand même, elle sera revérifiée et reprise au besoin.
-			farmCfg.toucher(p, t)
-			cible, prochainRecheck = nil, 0
-		end
-	end
 	local engage = restantes > 0 and not auLobby and distanceMin <= RAYON_ENGAGE and not sacPlein and not mort and not horsManche
-		and not finManche and t >= pauseStallJusqua and (enFarm or enJeu)
+		and not finManche and t >= pauseStallJusqua
 	local raisonFerme = sacPlein or mort or horsManche or auLobby or latchFinManche or t < pauseStallJusqua
 	if engage then
 		perduDepuis = nil
 	elseif enFarm and not raisonFerme then
 		perduDepuis = perduDepuis or t
 		if t - perduDepuis < GRACE_PERTE then engage = true end
-	end
-	-- Les pièces arrivent parfois une par une : ressortir puis re-rentrer coûtait plusieurs secondes.
-	if not engage and enFarm and restantes == 0 and not raisonFerme and not finManche
-		and (t - derniereRecolte < 8
-			or (not farmCfg.flingFin and farmCfg.mapPresente(t))) then
-		engage = true
 	end
 	if not engage then
 		perduDepuis = nil
@@ -7571,7 +7090,6 @@ local function pas(dt)
 					or (restantes == 0 and "plus de pièces") or (finManche and "murder absent")
 					or "pièces trop loin"
 				DIAG.consigner("Farm en pause : " .. raison)
-				if not auLobby then notif("Farm en pause : " .. raison, COL.ORANGE) end
 			end
 			quitterFarm()
 		end
@@ -7593,20 +7111,25 @@ local function pas(dt)
 			etatTexte = "Sac plein"
 		elseif auLobby then
 			etatTexte = "Au lobby, en attente de la manche"
-		elseif not enJeu then
-			etatTexte = "En attente du TP sur la map"
 		else
 			etatTexte = "Trop loin des pièces, en attente"
 		end
 		return
 	end
-	if not enFarm and farmCfg.invisible and not flyControl.flyOn then
-		farmCfg.attenteAtt, farmCfg.atterriDepuis = nil, nil
-		farmCfg.attendPremiere = true -- TP direct sur la pièce, en position de farm
-		return
-	end
 	if not enFarm then
-		-- TP sur la map : le farm commence tout de suite, sans attendre l'atterrissage.
+		-- Après le TP serveur au début de la manche, on laisse le personnage retomber
+		-- et se poser normalement avant de prendre le contrôle.
+		farmCfg.attenteAtt = farmCfg.attenteAtt or t
+		if h.FloorMaterial ~= Enum.Material.Air then
+			farmCfg.atterriDepuis = farmCfg.atterriDepuis or t
+		else
+			farmCfg.atterriDepuis = nil
+		end
+		local pose = farmCfg.atterriDepuis ~= nil and (t - farmCfg.atterriDepuis) >= 0.4
+		if not pose and (t - farmCfg.attenteAtt) < 4 then
+			etatTexte = "Atterrissage sur la map"
+			return
+		end
 		farmCfg.attenteAtt, farmCfg.atterriDepuis = nil, nil
 		entrerFarm(r, h)
 		derniereRecolte = t
@@ -7628,7 +7151,6 @@ local function pas(dt)
 			farmCfg.relancer(t)
 			quitterFarm()
 			etatTexte = "Hors zone : reprise"
-			notif("Farm relancé : hors de la zone", COL.ORANGE)
 			return
 		end
 		-- 2) immobile trop longtemps alors qu'il devrait avancer
@@ -7654,6 +7176,26 @@ local function pas(dt)
 		if t - derniereRecolte > 8 and t - sv.derniereRelance > 8 then
 			farmCfg.relancer(t)
 		end
+		-- 5) bloqué en hauteur au-dessus de la pièce : on se téléporte dessus
+		if cible and cible.Parent then
+			local cp1 = cible.Position
+			local dxh, dzh = cp1.X - r.Position.X, cp1.Z - r.Position.Z
+			if r.Position.Y - cp1.Y > 5 and math.sqrt(dxh * dxh + dzh * dzh) < 8 then
+				sv.hautDepuis = sv.hautDepuis or t
+				if t - sv.hautDepuis > 0.8 then
+					sv.hautDepuis = nil
+					pcall(function()
+						r.AssemblyLinearVelocity = Vector3.zero
+						r.CFrame = cframeOriente(Vector3.new(cp1.X, cp1.Y - PROFONDEUR_SOUS_PIECE, cp1.Z))
+					end)
+					if maintien and maintien.Parent then maintien.Velocity = Vector3.zero end
+				end
+			else
+				sv.hautDepuis = nil
+			end
+		else
+			sv.hautDepuis = nil
+		end
 		-- 4) pas de cible trop longtemps alors qu'il reste des pièces
 		if not cible and restantes > 0 then
 			sv.sansCible = sv.sansCible or t
@@ -7670,6 +7212,37 @@ local function pas(dt)
 		prochainRafraichissement = t + 0.35
 		rafraichirFarm(r, h)
 	end
+	if t >= prochainSac then
+		prochainSac = t + 0.5
+		local ui = sacPleinUI()
+		uiSacDispo = ui ~= nil
+		-- Réarmer une seule fois après 10 secondes d'interface confirmée vide.
+		-- Le délai évite qu'un affichage vide transitoire au respawn relance le reset.
+		-- Le verrou est partagé via getgenv() pour couvrir plusieurs exécutions du script.
+		if ui == false and not resetAutoSilencieuxActif and etatResetSac.resetFait
+			and (etatResetSac.recoltesApresReset or 0) >= 12 then
+			sacVideDepuis = sacVideDepuis or t
+			if t - sacVideDepuis >= 10 then
+				resetEffectue = false
+				etatResetSac.resetFait = false
+				etatResetSac.sacPlein = false
+				etatResetSac.resetEnCours = false
+				etatResetSac.recoltesApresReset = 0
+				sacPlein = false
+				echecs = 0
+				sacVideDepuis = nil
+			end
+		elseif ui == true or (etatResetSac.resetFait and (etatResetSac.recoltesApresReset or 0) < 12) then
+			sacVideDepuis = nil
+		end
+		if ui == nil and echecs >= ECHECS_SAC_PLEIN and recoltesManche >= 40 then
+			ui = sacPleinUI(true)
+			if ui == false then echecs = 0 end
+		end
+		if ui == true or (ui == nil and echecs >= ECHECS_SAC_PLEIN and recoltesManche >= 40) then
+			sacPleinDetecte(h)
+		end
+	end
 	r.AssemblyAngularVelocity = Vector3.zero
 	local murderPos = positionMurder()
 	if cible and pieceDangereuse(cible.Position, murderPos) then
@@ -7678,7 +7251,7 @@ local function pas(dt)
 		tempsContact = 0
 	end
 	if cible and not recoltable(cible) then
-		if not farmCfg.enAttente[cible] and (r.Position - cible.Position).Magnitude < 6 then succes(cible) end
+		if enContact or (r.Position - cible.Position).Magnitude < 12 then succes(cible) end
 		cible = nil
 		enContact = false
 		tempsContact = 0
@@ -7703,13 +7276,13 @@ local function pas(dt)
 				local dNouvelle = (meilleure.Position - r.Position).Magnitude
 				local actuelleContestee = pieceVolee(cible, r.Position)
 				local nouvelleContestee = pieceVolee(meilleure, r.Position)
-				-- Un autre farmeur arrive avant nous : on change tout de suite.
+				-- Verrouille la cible pendant l'approche : ne change pas de pièce à chaque
+				-- variation de détection des autres farmeurs ou de distance.
 				local remplacementPrioritaire = actuelleContestee and not nouvelleContestee
-				-- Sinon seulement si l'autre trajet est nettement plus rentable (pas d'aller-retour).
-				local remplacementRentable = dActuelle > 8 and farmCfg.scoreCible ~= nil
-					and farmCfg.scoreMeilleur < farmCfg.scoreCible * 0.75
-				local enChangementEtage = math.abs((farmCfg.viseeY or r.Position.Y) - r.Position.Y) >= 5
-				if remplacementPrioritaire or (remplacementRentable and not enChangementEtage) then
+					and dActuelle > 18 and dNouvelle < dActuelle * 1.25
+				local remplacementPlusProche = dActuelle > 14
+					and dNouvelle < dActuelle * GAIN_HYSTERESIS
+				if remplacementPrioritaire or remplacementPlusProche then
 					cible = meilleure
 					tempsContact = 0
 					derniereDistance, tempsSansProgres = math.huge, 0
@@ -7750,31 +7323,64 @@ local function pas(dt)
 			return
 		end
 	end
-	-- Ramassage au passage : aucune attente sur la pièce, on enchaîne immédiatement.
-	farmCfg.ramasserProches(pos, t)
-	enContact = false
-	if farmCfg.enAttente[cible] then
-		cible = choisirCible(pos, murderPos)
-		derniereDistance, tempsSansProgres = math.huge, 0
-		if not cible then
-			if maintien and maintien.Parent then maintien.Velocity = Vector3.zero end
-			return
+	-- On ne ramasse que EN DESSOUS de la pièce (jamais en passant au-dessus) : tant que le personnage
+	-- est plus haut que la pièce, il continue de descendre vers son point visé sous la pièce.
+	if distance <= DISTANCE_CONTACT and pos.Y <= cp.Y + 1 then
+		enContact = true
+		tempsContact = tempsContact + dt
+		if t >= prochainTouch then
+			prochainTouch = t + INTERVALLE_TOUCH
+			ramasser(cible)
 		end
+		if tempsContact >= DUREE_CONTACT then
+			local connaissaitTI = avaitTI[cible]
+			local nbEssais = (farmCfg.essais[cible] or 0) + 1
+			farmCfg.essais[cible] = nbEssais
+			-- Après 4 contacts sans être ramassée, on laisse tomber cette pièce un moment
+			-- au lieu de tourner autour d'elle.
+			local seuilEssais = farmCfg.autreEtage[cible] and 4 or 6
+			-- Laisse une vraie fenêtre au serveur pour valider la collecte avant
+			-- de retenter ailleurs ; évite les changements de cible trop rapides.
+			abandonnees[cible] = t + (nbEssais >= seuilEssais and 8 or 1.2)
+			if nbEssais >= seuilEssais then farmCfg.echecEtage(cible, t) end
+			cible = choisirCible(pos, murderPos)
+			enContact = false
+			tempsContact = 0
+			if connaissaitTI then echecs = echecs + 1 end
+		else
+		end
+	else
+		enContact = false
+		tempsContact = 0
 	end
 	-- Si la cible a changé pendant le contact, on repart de SA position (sinon la hauteur visée
 	-- pendant un instant était celle de l'ancienne pièce : à-coup vertical).
 	if cible then
 		cp = cible.Position
 		distance = (cp - pos).Magnitude
+		if cible ~= cibleRaycastSolCachee then prochainRaycastSol = 0 end
 	end
 	local visee = cp
 	if farmCfg.hauteur == "sous" then
-		-- Profondeur calculée UNE seule fois par pièce (1,75 stud sous le sol) : plus de montée/descente.
-		if cible ~= cibleRaycastSolCachee then
+		if cible ~= cibleRaycastSolCachee or t >= prochainRaycastSol then
 			cibleRaycastSolCachee = cible
-			viseeSolCachee = farmCfg.profondeur(cible)
+			prochainRaycastSol = t + 0.15
+			local exclusions = {}
+			if joueur.Character then table.insert(exclusions, joueur.Character) end
+			if cible then table.insert(exclusions, cible) end
+			PARAMS_RAYON_SOL.FilterDescendantsInstances = exclusions
+			local toucheSol = workspace:Raycast(cp + Vector3.new(0, 0.5, 0),
+				Vector3.new(0, -8, 0), PARAMS_RAYON_SOL)
+			if toucheSol then
+				local yVise = math.max(toucheSol.Position.Y - 1.25, cp.Y - 3)
+				viseeSolCachee = yVise
+			else
+				-- Aucun sol détecté : ne jamais faire monter le personnage pour
+				-- poursuivre une cible potentiellement invisible ou hors map.
+				viseeSolCachee = cp.Y - PROFONDEUR_SOUS_PIECE
+			end
 		end
-		visee = Vector3.new(cp.X, viseeSolCachee, cp.Z)
+		visee = Vector3.new(cp.X, viseeSolCachee or (cp.Y - PROFONDEUR_SOUS_PIECE), cp.Z)
 	end
 	-- Lissage de la hauteur visée : plus d'à-coups verticaux quand le sol change de hauteur (marches, rampes)
 	-- ou quand le rayon de sol se rafraîchit.
@@ -7790,54 +7396,13 @@ local function pas(dt)
 	-- La cible est suivie directement en 3D, sans déport qui ferait passer à côté.
 	-- Le personnage traverse la pièce à vitesse constante : aucune décélération à l'approche.
 	local versVisee = visee - pos
-	-- La montée/descente passe en priorité (plus rapide que l'horizontal), sans aucun freinage,
-	-- et la vitesse totale ne dépasse jamais celle du curseur (évite « position invalide »).
-	local plat = Vector3.new(versVisee.X, 0, versVisee.Z)
-	local distancePlate = plat.Magnitude
-	if versVisee.Magnitude > 0.05 then
+	local directionPonderee = Vector3.new(versVisee.X, versVisee.Y * 0.70, versVisee.Z)
+	local distancePonderee = directionPonderee.Magnitude
+	if distancePonderee > 0.05 then
 		vitesseActuelle = math.min(farmCfg.vitesse, vitesseActuelle + ACCEL * dt)
-		-- Seul un vrai changement d'étage (5 studs et plus) passe en priorité sur l'horizontal.
-		if farmCfg.etageCible ~= cible then
-			farmCfg.etageCible, farmCfg.changeEtage = cible, math.abs(versVisee.Y) >= 5
-		end
-		-- Décidé une seule fois par pièce : la montée ne ralentit plus sur ses derniers studs.
-		local partVerticale = farmCfg.changeEtage and 0.85 or 0.3
-		local vy = math.min(vitesseActuelle * partVerticale, math.abs(versVisee.Y) / dt)
-		-- Plus rien (ou presque) à faire à l'horizontale : la hauteur prend toute la vitesse.
-		local platParSeconde = distancePlate / dt
-		if farmCfg.changeEtage and platParSeconde < vitesseActuelle then
-			vy = math.max(vy, math.min(math.abs(versVisee.Y) / dt,
-				math.sqrt(vitesseActuelle * vitesseActuelle - platParSeconde * platParSeconde)))
-		end
-		-- Pièce à un étage plus haut : on reste sous le sol actuel et on ne monte qu'une fois dessous.
-		local monteePlusTard = versVisee.Y > 5 and distancePlate > 3
-		if monteePlusTard then vy = 0 end
-		local vh = math.sqrt(math.max(0, vitesseActuelle * vitesseActuelle - vy * vy))
-		local alpha = distancePlate > 0 and math.min(1, (vh * dt) / distancePlate) or 0
-		local nouvelle = pos + plat * alpha + Vector3.new(0, math.clamp(versVisee.Y, -vy * dt, vy * dt), 0)
-		-- Analyse du sol à chaque pas (marches, pentes) : hors changement d'étage, on reste dessous.
-		-- Le changement d'étage est décidé une fois par pièce : le suivi du sol ne tire plus
-		-- le personnage vers le bas pendant qu'il monte (cause du bégaiement).
-		if farmCfg.hauteur == "sous" and (monteePlusTard or not farmCfg.changeEtage) then
-			local exclusions = {}
-			for _, p in ipairs(Players:GetPlayers()) do
-				if p.Character then exclusions[#exclusions + 1] = p.Character end
-			end
-			if cible.Parent and cible.Parent ~= workspace then exclusions[#exclusions + 1] = cible.Parent end
-			if not farmCfg.paramsSol then
-				farmCfg.paramsSol = RaycastParams.new()
-				farmCfg.paramsSol.FilterType = Enum.RaycastFilterType.Exclude
-				farmCfg.paramsSol.IgnoreWater = true
-				farmCfg.paramsSol.RespectCanCollide = true
-			end
-			farmCfg.paramsSol.FilterDescendantsInstances = exclusions
-			local sol = rayonSolide(Vector3.new(nouvelle.X, pos.Y + 5, nouvelle.Z), Vector3.new(0, -10, 0), farmCfg.paramsSol)
-			if sol then
-				-- Ne fait que descendre, jamais plus vite que la vitesse du curseur.
-				local yMaxSol = math.max(sol.Position.Y - PROFONDEUR_SOUS_PIECE, pos.Y - farmCfg.vitesse * dt)
-				if nouvelle.Y > yMaxSol then nouvelle = Vector3.new(nouvelle.X, yMaxSol, nouvelle.Z) end
-			end
-		end
+		local vitesseApproche = vitesseActuelle
+		local alpha = math.min(1, (vitesseApproche * dt) / distancePonderee)
+		local nouvelle = pos + directionPonderee * alpha
 		if (nouvelle - pos).Magnitude > 0.001 then derniereDirection = (nouvelle - pos).Unit end
 		if referenceY then
 			local y = nouvelle.Y
@@ -7898,7 +7463,6 @@ end
 local function arreterFarm()
 	if not armee then return end
 	armee = false
-	farmCfg.quitterCache(true)
 	farmCfg.reinitAttente(true)
 	deconnecterIndexWorkspace()
 	quitterFarm()
@@ -7907,20 +7471,13 @@ local function arreterFarm()
 end
 farmCfg.arreter = function()
 	armee = false
-	farmCfg.quitterCache(true)
 	farmCfg.reinitAttente(true)
 	deconnecterIndexWorkspace()
 	quitterFarm()
 end
 connecter(joueur.CharacterAdded, function()
-	farmCfg.quitterCache(false)
 	farmCfg.reinitAttente(false)
 	if enFarm then quitterFarm() end
-	-- Nouveau personnage : reset terminé, sac remis à zéro, le farm peut reprendre.
-	farmCfg.resetPerso, flyControl.sac, referenceCFrame = nil, nil, nil
-	farmCfg.mortManche = generationManche
-	table.clear(farmCfg.enAttente)
-	sacPlein, aFarme = false, false
 	maintien = nil
 	cible = nil
 	enContact = false
@@ -7934,19 +7491,15 @@ connecter(joueur.CharacterAdded, function()
 	end
 	flyControl.farmActif = false
 end)
-section(pageAF, "1. Lancer la récolte")
-interAuto = interrupteurVert("Activer l'auto farm", "La nuit travaille pour toi, manche après manche", false, function(v)
+interAuto = interrupteurVert("Activer l'auto farm", "Attend la manche, active le noclip, récolte puis se remet en attente", false, function(v)
 	if v then demarrerFarm() else arreterFarm() end
 end)
 flyControl.inters.autoFarm = interAuto
-curseurVert("Vitesse", "Le rythme de ta moisson, en studs par seconde", 0, 30, farmCfg.vitesse, function(v) farmCfg.vitesse = v end)
-section(pageAF, "2. Quand ton sac est plein")
-interrupteurVert("Reset quand le sac est plein", "Sac plein ? Une renaissance et ça repart", farmCfg.resetPlein, function(v) farmCfg.resetPlein = v end)
-interrupteurVert("Fling le murder à la fin", "Sac plein ou map vide : expédie le murder", farmCfg.flingFin, function(v) farmCfg.flingFin = v end)
-section(pageAF, "3. Protection pendant la récolte")
-interrupteurVert("Invisible", "Disparais sous le lobby, hors de tous les regards", farmCfg.invisible, function(v) farmCfg.invisible = v end)
-interrupteurVert("Éviter le murder", "Garde tes distances : 30 studs du danger", farmCfg.eviterMurder, function(v) farmCfg.eviterMurder = v end)
-interrupteurVert("Éviter les autres farmeurs", "Trace ta route loin des autres farmeurs", farmCfg.eviterFarmeurs, function(v) farmCfg.eviterFarmeurs = v end)
+curseurVert("Vitesse", "Studs par seconde vers les pièces", 0, 30, farmCfg.vitesse, function(v) farmCfg.vitesse = v end)
+interrupteurVert("Éviter le murder", "Ignore les pièces à moins de 30 studs du murder et des zombies", farmCfg.eviterMurder, function(v) farmCfg.eviterMurder = v end)
+interrupteurVert("Éviter les autres farmeurs", "Détecte les autres auto farm et prend un chemin différent", farmCfg.eviterFarmeurs, function(v) farmCfg.eviterFarmeurs = v end)
+interrupteurVert("Fling le murder à la fin", "Sac plein ou plus de pièces : fling le murder en boucle jusqu'à ce qu'il soit éjecté", farmCfg.flingFin, function(v) farmCfg.flingFin = v end)
+interrupteurVert("Reset quand le sac est plein", "Détecté quand plusieurs pièces de suite ne se ramassent plus", farmCfg.resetPlein, function(v) farmCfg.resetPlein = v end)
 lancerTache(function()
 	while not fermee do
 		local secondes = debutFarm and math.max(0, math.floor(os.clock() - debutFarm)) or 0
@@ -7971,13 +7524,13 @@ end)
 end
 construireAutoFarm()
 local function construireExtras()
-section(pages["Avatar"], "Effets sur ton personnage")
-interrupteur(pages["Avatar"], "Tourbillon", "Entre dans la danse du vortex", false, function(v)
+section(pages["Avatar"], "Effets d'avatar")
+interrupteur(pages["Avatar"], "Tourbillon", "Ton personnage tourne sur lui-même", false, function(v)
 	spinOn = v
 end)
-optionCurseur(pages["Avatar"], "Vitesse du tourbillon", "De la valse au cyclone",
+optionCurseur(pages["Avatar"], "Vitesse du tourbillon", "Plus la valeur est haute, plus ça tourne vite",
 	1, 100, spinVitesse, "", nil, function(v) spinVitesse = v end)
-interrupteur(pages["Avatar"], "Traînée arc-en-ciel", "Signe ton passage d'un arc-en-ciel", false, function(v)
+interrupteur(pages["Avatar"], "Traînée arc-en-ciel", "Laisse une traînée colorée derrière toi", false, function(v)
 	traineeOn = v
 end)
 do
@@ -8230,7 +7783,7 @@ connecter(Players.PlayerRemoving, function(autre)
 end)
 rafraichirCibles()
 end
-section(pages["Système"], "Messages du menu")
+section(pages["Système"], "Centre de notifications")
 local carteHistorique = carte(pages["Système"], 112)
 local texteHistorique = texte(carteHistorique, {Size=UDim2.new(1,-24,1,-18), Position=UDim2.fromOffset(12,9), Text="Aucune notification récente.", TextSize=11, TextColor3=COL.MUET, TextYAlignment=Enum.TextYAlignment.Top})
 majHistoriqueNotifications = function()
@@ -8242,18 +7795,18 @@ majHistoriqueNotifications = function()
     end
     texteHistorique.Text = #lignes > 0 and table.concat(lignes, "\n") or "Aucune notification récente."
 end
-carteBouton(pages["Système"], "Tester une notification", "Envoie un écho au centre de notifications", "Tester", COL.VIOLET, function()
+carteBouton(pages["Système"], "Tester une notification", "Ajoute un message dans le centre de notifications, sans pop-up à l'écran", "Tester", COL.VIOLET, function()
     if notifierInterface then notifierInterface("Notification de test TÉNÈBRES", COL.ORCHIDEE, "test_" .. tostring(os.clock())) end
 end)
-carteBouton(pages["Système"], "Effacer l'historique", "Page blanche pour tes notifications", "Effacer", COL.GRIS, function()
+carteBouton(pages["Système"], "Effacer l'historique", "Supprime les entrées du centre de notifications", "Effacer", COL.GRIS, function()
     table.clear(historiqueNotifications)
     if majHistoriqueNotifications then majHistoriqueNotifications() end
 end)
-section(pages["Système"], "Fluidité du jeu")
-interrupteur(pages["Système"], "Booster FPS", "Moins d'ombres, plus de fluidité", false, function(v)
+section(pages["Système"], "Optimisation")
+interrupteur(pages["Système"], "Booster FPS", "Coupe les ombres et baisse la qualité graphique", false, function(v)
 	activerBooster(v)
 end)
-section(pages["Système"], "État de ton appareil")
+section(pages["Système"], "Moniteur de performances")
 local cartePerf = carte(pages["Système"], 92)
 local textePerf = texte(cartePerf, {Size=UDim2.new(1,-24,0,20), Position=UDim2.fromOffset(12,8), Text="FPS : --  ·  Ping : -- ms", Font=Enum.Font.GothamBold, TextSize=12})
 local graphPerf = creer("Frame", {Size=UDim2.new(1,-24,0,42), Position=UDim2.fromOffset(12,38), BackgroundTransparency=1}, cartePerf)
@@ -8610,7 +8163,7 @@ local function jouerEmote(emote)
         end
     end)
 end
-section(pageEmotes, "Gérer ta danse")
+section(pageEmotes, "Contrôle des emotes")
 local carteEtatEmote = carte(pageEmotes, 56)
 labelEtatEmote = texte(carteEtatEmote, {
     Size = UDim2.new(1, -140, 0, 18), Position = UDim2.fromOffset(22, 10),
@@ -8678,7 +8231,7 @@ local function creerEntreeEmote(emote, favoriVue)
     end)
     entreesEmotes[#entreesEmotes + 1] = { emote = emote, carte = c, sub = sub, bouton = b, etoile = etoile, favoriVue = favoriVue == true }
 end
-section(pageEmotes, "Ajouter une danse avec son ID")
+section(pageEmotes, "Emote par ID personnalisé")
 local emotePerso = { cat = "perso", nom = "ID personnalisé", id = "", alt = {} }
 local cartePerso = carte(pageEmotes, 76)
 local champId = creer("TextBox", {
@@ -8712,7 +8265,7 @@ connecter(boutonPerso.Activated, function()
     emotePerso.nom = "ID " .. id
     jouerEmote(emotePerso)
 end)
-sectionsEmotes.favoris = section(pageEmotes, "★ Tes favoris")
+sectionsEmotes.favoris = section(pageEmotes, "★ Favoris")
 for _, emote in ipairs(EMOTES) do creerEntreeEmote(emote, true) end
 local CATEGORIES = {
     { "danses", "Danses" },
@@ -8956,11 +8509,11 @@ local function installerGun()
         end
         grabEnCours = false
     end
-    section(pageGun, "Récupérer le pistolet")
+    section(pageGun, "Grab Gun : commandes")
     carteBouton(
         pageGun,
         "Grab Gun",
-        "Saisis l'arme à distance (le serveur peut refuser)",
+        "Contact à distance rapide, sans déplacer ton personnage (le serveur peut refuser)",
         "GRAB",
         COL.VIOLET,
         function()
@@ -8970,7 +8523,7 @@ local function installerGun()
     interrupteur(
         pageGun,
         "Auto Grab Gun",
-        "Toujours à l'affût de la prochaine arme",
+        "Surveille automatiquement l'apparition d'une arme au sol",
         false,
         function(v)
             autoGrab = v
@@ -9020,8 +8573,8 @@ installerGun()
 fpsLabel.Visible = false
 hudInfos.Visible = false
 flyControl.touchesRaccourcis = {}
-section(pages["Paramètres"], "Touche du menu")
-carteTouche(pages["Paramètres"], "Réduire / agrandir", "Ton menu au bout du doigt (Échap annule)",
+section(pages["Paramètres"], "Raccourcis")
+carteTouche(pages["Paramètres"], "Réduire / agrandir", "Clique puis appuie sur la touche voulue (Échap pour annuler)",
 	function() return TOUCHE_REDUIRE or Enum.KeyCode.P end,
 	function(code)
 		if not code then return end
@@ -9077,9 +8630,9 @@ do
 		if code == TOUCHE_REDUIRE then code = nil end
 		flyControl.touchesRaccourcis[def.cle] = code
 	end
-	section(pages["Paramètres"], "Touches rapides")
+	section(pages["Paramètres"], "Raccourcis des fonctions")
 	for _, def in ipairs(flyControl.defsRaccourcis) do
-		carteTouche(pages["Paramètres"], def.nom, "Un réflexe, une touche (Retour = aucune)",
+		carteTouche(pages["Paramètres"], def.nom, "Active / désactive (Retour arrière = aucune touche)",
 			function() return flyControl.touchesRaccourcis[def.cle] end,
 			function(code)
 				if code ~= nil then
@@ -9103,8 +8656,8 @@ do
 			"toucheRaccourci_" .. def.cle, true)
 	end
 end
-section(pages["Paramètres"], "Sauvegarde")
-carteBouton(pages["Paramètres"], "Sauvegarder les réglages", "Grave ton style pour la prochaine fois", "Sauver", COL.VIOLET, function()
+section(pages["Paramètres"], "Préférences")
+carteBouton(pages["Paramètres"], "Sauvegarder les réglages", "Enregistre tous les interrupteurs, curseurs et raccourcis pour le prochain lancement", "Sauver", COL.VIOLET, function()
     local cfg = {
         version = 2,
         toucheReduireP = TOUCHE_REDUIRE and TOUCHE_REDUIRE.Name or "P",
@@ -9121,7 +8674,6 @@ carteBouton(pages["Paramètres"], "Sauvegarder les réglages", "Grave ton style 
         eviterFarmeursFarm = flyControl.farm.eviterFarmeurs,
         flingFinOn = flyControl.farm.flingFin,
         resetPleinOn = flyControl.farm.resetPlein,
-        farmInvisibleOn = flyControl.farm.invisible,
     }
     local ok, erreur = sauvegarderConfig(cfg)
     if ok then
@@ -9132,7 +8684,7 @@ carteBouton(pages["Paramètres"], "Sauvegarder les réglages", "Grave ton style 
         if notifierInterface then notifierInterface("Échec de sauvegarde", COL.ORANGE, "config_save_error") end
     end
 end)
-section(pages["Paramètres"], "Fermeture du script")
+section(pages["Paramètres"], "Script")
 do
 local function fermerScript()
     if fermee then return end
@@ -9239,7 +8791,7 @@ local function fermerScript()
         environnementGlobal.__TENEBRES_FERMER = nil
     end
 end
-carteBouton(pages["Paramètres"], "Fermer le script", "Éteins les Ténèbres jusqu'à la prochaine nuit", "Fermer", COL.ROUGE, function()
+carteBouton(pages["Paramètres"], "Fermer le script", "Coupe tout et supprime l'interface", "Fermer", COL.ROUGE, function()
     fermerScript()
 end)
 pcall(function()
@@ -9247,7 +8799,7 @@ pcall(function()
     env.__TENEBRES_FERMER = fermerScript
 end)
 end
-selectionner("Auto Farm")
+selectionner("Combat")
 local reduit = false
 local function sauvegarderPositionBarre()
     pcall(function()
