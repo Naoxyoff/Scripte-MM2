@@ -1067,7 +1067,8 @@ do
 		local y = racine.Position.Y
 		if humanoide and humanoide.FloorMaterial ~= Enum.Material.Air then
 			noclipRefY = y
-		elseif flyControl.flyOn or flyControl.farmActif or flyControl.suiviActif or flingActif or os.clock() < (flyControl.tpJusque or 0) then
+		elseif flyControl.flyOn or flyControl.farmActif or flyControl.suiviActif or flingActif or os.clock() < (flyControl.tpJusque or 0)
+			or (flyControl.farm and (flyControl.farm.cachePos or flyControl.farm.hoverPos)) then
 			noclipRefY = y
 		elseif noclipRefY and y < noclipRefY - CHUTE_MAX_NOCLIP then
 			pcall(function()
@@ -4796,9 +4797,9 @@ do
 				lignesInfo[3].Text = infoSherif
 				lignesInfo[4].Text = infoHeros
 				lignesInfo[5].Text = infoArme
-				nPanneau = nPanneau + 1
-				if nPanneau % 7 == 1 then majPuces() end
 			end
+			nPanneau = nPanneau + 1
+			if nPanneau % 7 == 1 then majPuces() end
 			task.wait(0.15)
 		end
 	end)
@@ -7240,6 +7241,7 @@ local function construireAutoFarm()
 	farmCfg.quitterCache = function(retour)
 		if not farmCfg.cachePos then return end
 		farmCfg.cachePos = nil
+		flyControl.tpJusque = os.clock() + 1
 		farmCfg.reinitAttente(false)
 		farmCfg.dernierePos, farmCfg.etaitAuLobby = nil, nil
 		if retour and farmCfg.cacheRetour and racine and racine.Parent then
@@ -7252,6 +7254,7 @@ local function construireAutoFarm()
 
 	farmCfg.reinitAttente = function(retourSol)
 		local sol = farmCfg.hoverSol
+		if farmCfg.hoverPos then flyControl.tpJusque = os.clock() + 1 end
 		for _, k in ipairs({ "hoverBV", "hoverBG" }) do
 			local o = farmCfg[k]
 			if o then pcall(function() o:Destroy() end) end
