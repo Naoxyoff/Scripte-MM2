@@ -4796,9 +4796,9 @@ do
 				lignesInfo[3].Text = infoSherif
 				lignesInfo[4].Text = infoHeros
 				lignesInfo[5].Text = infoArme
+				nPanneau = nPanneau + 1
+				if nPanneau % 7 == 1 then majPuces() end
 			end
-			nPanneau = nPanneau + 1
-			if nPanneau % 7 == 1 then majPuces() end
 			task.wait(0.15)
 		end
 	end)
