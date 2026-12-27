@@ -2793,23 +2793,40 @@ local entete = creer("Frame", {
     Active = true,
 }, cadre)
 local imagesIcones, textesIcones = {}, {}
+flyControl.logoN = function(cible)
+    local barres = {}
+    cible.Text = ""
+    local function barre(nom, x, l, h, angle)
+        barres[#barres + 1] = creer("Frame", {
+            Name = nom, AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(x, 0.5), Size = UDim2.fromScale(l, h),
+            Rotation = angle, BackgroundColor3 = Color3.new(1, 1, 1),
+            BorderSizePixel = 0, ZIndex = cible.ZIndex + 1,
+        }, cible)
+    end
+    barre("Diagonale", 0.5, 0.144, 0.6, -36.87)
+    barre("Gauche", 0.3, 0.16, 0.56, 0)
+    barre("Droite", 0.7, 0.16, 0.56, 0)
+    return barres
+end
+flyControl.degradeLogo = function(badge, angle)
+    badge.BackgroundColor3 = Color3.new(1, 1, 1)
+    return creer("UIGradient", {
+        Rotation = angle,
+        Color = ColorSequence.new(Color3.fromRGB(77, 227, 255), Color3.fromRGB(22, 140, 200)),
+    }, badge)
+end
 do
 local icone = creer("Frame", {
     Name = "LogoEntete",
     Size = UDim2.fromOffset(44, 44),
     Position = UDim2.fromOffset(20, 10),
-    BackgroundColor3 = Color3.new(1, 1, 1),
+    BackgroundColor3 = Color3.fromRGB(14, 20, 40),
     BorderSizePixel = 0,
     Rotation = 0,
 }, entete)
 coins(icone, 12)
-creer("UIStroke", {
-    Thickness = 1.35,
-    Color = Color3.fromRGB(255, 255, 255),
-    Transparency = 0.12,
-    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-}, icone)
-icone.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+flyControl.degradeLogo(icone, 45)
 icone.BackgroundTransparency = 0
 local texteIcone = texte(icone, {
     Size = UDim2.fromScale(1, 1),
@@ -2835,6 +2852,7 @@ local logoImageEntete = creer("ImageLabel", {
     ZIndex = texteIcone.ZIndex,
 }, icone)
 enregistrerLogoT(texteIcone, logoImageEntete)
+flyControl.logoN(texteIcone)
 local imageIcone = creer("ImageLabel", {
     Size = UDim2.new(1, -6, 1, -6),
     Position = UDim2.fromOffset(3, 3),
@@ -3721,17 +3739,12 @@ local iconeB = creer("Frame", {
     Name = "LogoCirculaireReduit",
     Size = UDim2.fromOffset(32, 32),
     Position = UDim2.fromOffset(5, 5),
-    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+    BackgroundColor3 = Color3.fromRGB(14, 20, 40),
     BackgroundTransparency = 0,
     BorderSizePixel = 0,
 }, barreG)
-pilule(iconeB)
-creer("UIStroke", {
-    Thickness = 1.35,
-    Color = Color3.fromRGB(255, 255, 255),
-    Transparency = 0.05,
-    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-}, iconeB)
+coins(iconeB, 8)
+flyControl.degradeLogo(iconeB, 45)
 local texteIconeB = texte(iconeB, {
     Size = UDim2.fromScale(1, 1),
     Text = "N",
@@ -3756,6 +3769,7 @@ local logoImageReduit = creer("ImageLabel", {
     ZIndex = texteIconeB.ZIndex,
 }, iconeB)
 enregistrerLogoT(texteIconeB, logoImageReduit)
+flyControl.logoN(texteIconeB)
 creer("Frame", {
     Name = "SeparateurLogoReduit",
     Size = UDim2.fromOffset(1, 24),
@@ -9597,17 +9611,13 @@ end)
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.48),
 			Size = UDim2.fromOffset(76, 76),
-			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundColor3 = Color3.fromRGB(14, 20, 40),
 			BorderSizePixel = 0,
 			Rotation = 45,
 			ZIndex = 905,
 		})
 		arrondir(embleme, 17)
-		garder(creer("UIStroke", {
-			Thickness = 2,
-			Color = Color3.fromRGB(220, 220, 220),
-			Transparency = 0.12,
-		}, embleme))
+		garder(flyControl.degradeLogo(embleme, 0))
 		local lettre = label(embleme, {
 			Size = UDim2.fromScale(1, 1),
 			Text = "N",
@@ -9634,6 +9644,7 @@ end)
             ZIndex = 907,
         }, embleme))
         enregistrerLogoT(lettre, logoImageChargement)
+        for _, b in ipairs(flyControl.logoN(lettre)) do garder(b) end
 		local titre = label(scene, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 205),
