@@ -7760,6 +7760,22 @@ local function construireAutoFarm()
 		if farmCfg.surv then farmCfg.surv.derniereRelance = t end
 	end
 
+	farmCfg.placeEnRond = function(centre)
+		local rang, total = 1, 0
+		for _, p in ipairs(Players:GetPlayers()) do
+			-- seuls les joueurs déjà en attente à cet endroit prennent une place
+			local racineP = p ~= joueur and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			local ecart = racineP and racineP.Position - centre
+			if p == joueur or (ecart and math.abs(ecart.Y) < 10 and Vector3.new(ecart.X, 0, ecart.Z).Magnitude < 30) then
+				total = total + 1
+				if p.UserId < joueur.UserId then rang = rang + 1 end
+			end
+		end
+		local angle, rayon = (rang - 1) / math.max(total, 1) * math.pi * 2, math.max(10, total * 1.1)
+		local place = centre + Vector3.new(math.cos(angle) * rayon, 0, math.sin(angle) * rayon)
+		return place, CFrame.lookAt(place, centre)
+	end
+
 	farmCfg.figerAttente = function(r, h, t)
 		local bv, bg = farmCfg.hoverBV, farmCfg.hoverBG
 		if not (bv and bv.Parent == r) then
@@ -7965,20 +7981,12 @@ local function construireAutoFarm()
 				if not cache then
 					farmCfg.reinitAttente(false)
 					farmCfg.cacheRetour = CFrame.new(lobby + Vector3.new(0, 5, 0))
-					local rang = 1
-					for _, p in ipairs(Players:GetPlayers()) do
-						if p.UserId < joueur.UserId then rang = rang + 1 end
-					end
-					local angle, ecart = rang * 2.39996, 14 * math.sqrt(rang)
-					cache = Vector3.new(
-						lobby.X + math.cos(angle) * ecart,
-						math.max(lobby.Y - 150, workspace.FallenPartsDestroyHeight + 60),
-						lobby.Z + math.sin(angle) * ecart
-					)
-					farmCfg.cachePos = cache
 				end
+				local hauteur = math.max(lobby.Y - 150, workspace.FallenPartsDestroyHeight + 60)
+				local droit
+				cache, droit = farmCfg.placeEnRond(Vector3.new(lobby.X, hauteur, lobby.Z))
+				farmCfg.cachePos = cache
 				local bv, bg = farmCfg.figerAttente(r, h, t)
-				local droit = CFrame.lookAt(cache, cache + Vector3.new(0, 0, -1))
 				bv.Velocity = Vector3.zero
 				bg.CFrame = droit
 				r.AssemblyLinearVelocity = Vector3.zero
@@ -8025,27 +8033,14 @@ local function construireAutoFarm()
 						local sol = (okP and pose) and pose.Position or r.Position
 						farmCfg.hoverSol = sol
 						farmCfg.sansSol = farmCfg.solSous(r.Position, 4, 60) == nil
-						local droite = Vector3.new(r.CFrame.RightVector.X, 0, r.CFrame.RightVector.Z)
-						droite = droite.Magnitude > 0.05 and droite.Unit or Vector3.new(1, 0, 0)
-						local base, demiLargeur = sol, 0
-						local conteneur = workspace:FindFirstChild("CoinContainer", true)
-						local map = conteneur and conteneur.Parent
-						if map and map ~= workspace and map:IsA("Model") then
-							local okB, cf, taille = pcall(map.GetBoundingBox, map)
-							if okB then
-								base = Vector3.new(cf.Position.X, sol.Y, cf.Position.Z)
-								demiLargeur = (math.abs(cf.RightVector:Dot(droite)) * taille.X + math.abs(cf.LookVector:Dot(droite)) * taille.Z) / 2
-							end
-						end
-						farmCfg.hoverPos = base + Vector3.new(0, farmCfg.hauteurAttente, 0) + droite * (demiLargeur + farmCfg.decalageDroite)
+						farmCfg.centreAttente = (farmCfg.lobbyPos or sol) + Vector3.new(farmCfg.decalageDroite, farmCfg.hauteurAttente, 0)
 						farmCfg.attenteDebut = t
 						referenceY = sol.Y
 					end
-					local hp = farmCfg.hoverPos
+					-- recalculé à chaque passage : le rond s'ajuste quand un joueur arrive ou part
+					local hp, droit = farmCfg.placeEnRond(farmCfg.centreAttente)
+					farmCfg.hoverPos = hp
 					local bv, bg = farmCfg.figerAttente(r, h, t)
-					local regard = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z)
-					if regard.Magnitude < 0.05 then regard = Vector3.new(0, 0, -1) end
-					local droit = CFrame.lookAt(hp, hp + regard.Unit)
 					bv.Velocity = Vector3.zero
 					bg.CFrame = droit
 					if (r.Position - hp).Magnitude > 3 then
