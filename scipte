@@ -7342,7 +7342,14 @@ local function pas(dt)
 			if not cache then
 				farmCfg.reinitAttente(false)
 				farmCfg.cacheRetour = CFrame.new(lobby + Vector3.new(0, 5, 0))
-				cache = Vector3.new(lobby.X, math.max(lobby.Y - 150, workspace.FallenPartsDestroyHeight + 60), lobby.Z)
+				-- Une place par joueur (spirale) pour ne pas être entassés : même calcul chez tout le monde.
+				local rang = 1
+				for _, p in ipairs(Players:GetPlayers()) do
+					if p.UserId < joueur.UserId then rang = rang + 1 end
+				end
+				local angle, ecart = rang * 2.39996, 14 * math.sqrt(rang)
+				cache = Vector3.new(lobby.X + math.cos(angle) * ecart,
+					math.max(lobby.Y - 150, workspace.FallenPartsDestroyHeight + 60), lobby.Z + math.sin(angle) * ecart)
 				farmCfg.cachePos = cache
 			end
 			-- Vol statique, identique au mode attente : vitesse nulle, bien droit, animations figées, noclip.
