@@ -51,7 +51,7 @@ local function chargerLogoTRouge()
     return false
 end
 task.spawn(function()
-    local ok, pret = false, false -- logo texte Naoxy HUB
+    local ok, pret = false, false -- logo texte NAOXY HUB
     if not ok or not pret then return end
     LOGO_T_READY = true
     for i = #LOGO_T_TEXTES, 1, -1 do
@@ -114,7 +114,7 @@ local function lancerTache(fonction, ...)
             fonction(table.unpack(args, 1, args.n))
         end, debug.traceback)
         if not ok then
-            warn("[Naoxy HUB] Tâche interrompue : " .. tostring(erreur))
+            warn("[NAOXY HUB] Tâche interrompue : " .. tostring(erreur))
         end
     end)
 end
@@ -132,7 +132,7 @@ local function terminerChargement()
     for i = 1, #restaurationsEnAttente do
         local ok, erreur = pcall(restaurationsEnAttente[i])
         if not ok then
-            warn("[Naoxy HUB] Restauration ignorée : " .. tostring(erreur))
+            warn("[NAOXY HUB] Restauration ignorée : " .. tostring(erreur))
         end
     end
     table.clear(restaurationsEnAttente)
@@ -1612,7 +1612,7 @@ do
 						end
 						if not fonction and not avertit then
 							avertit = true
-							warn("[Naoxy HUB] GetPlayerData introuvable : lecture active des rôles indisponible")
+							warn("[NAOXY HUB] GetPlayerData introuvable : lecture active des rôles indisponible")
 						end
 					end
 				end
@@ -2859,7 +2859,7 @@ end
 figerTexte(texte(entete, {
     Size = UDim2.fromOffset(200, 24),
     Position = UDim2.fromOffset(66, 10),
-    Text = "Naoxy HUB",
+    Text = "NAOXY HUB",
     Font = Enum.Font.GothamBlack,
     TextSize = 21,
     TextColor3 = Color3.fromRGB(255, 255, 255),
@@ -2867,7 +2867,7 @@ figerTexte(texte(entete, {
     TextStrokeTransparency = 0.78,
     TextXAlignment = Enum.TextXAlignment.Center,
     TextYAlignment = Enum.TextYAlignment.Center,
-}), "Naoxy HUB")
+}), "NAOXY HUB")
 figerTexte(texte(entete, {
     Size = UDim2.fromOffset(200, 16),
     Position = UDim2.fromOffset(66, 34),
@@ -3768,13 +3768,13 @@ figerTexte(texte(barreG, {
     Name = "TitreBarreReduite",
     Size = UDim2.fromOffset(91, 13),
     Position = UDim2.fromOffset(55, 7),
-    Text = "Naoxy HUB",
+    Text = "NAOXY HUB",
     Font = Enum.Font.GothamBlack,
     TextSize = 9,
     TextColor3 = Color3.fromRGB(255, 255, 255),
     TextXAlignment = Enum.TextXAlignment.Left,
     TextYAlignment = Enum.TextYAlignment.Center,
-}), "Naoxy HUB")
+}), "NAOXY HUB")
 figerTexte(texte(barreG, {
     Name = "SousTitreBarreReduite",
     Size = UDim2.fromOffset(48, 10),
@@ -8279,7 +8279,7 @@ majHistoriqueNotifications = function()
     texteHistorique.Text = #lignes > 0 and table.concat(lignes, "\n") or "Aucune notification récente."
 end
 carteBouton(pages["Système"], "Tester une notification", "Envoie un écho au centre de notifications", "Tester", COL.VIOLET, function()
-    if notifierInterface then notifierInterface("Notification de test Naoxy HUB", COL.ORCHIDEE, "test_" .. tostring(os.clock())) end
+    if notifierInterface then notifierInterface("Notification de test NAOXY HUB", COL.ORCHIDEE, "test_" .. tostring(os.clock())) end
 end)
 carteBouton(pages["Système"], "Effacer l'historique", "Page blanche pour tes notifications", "Effacer", COL.GRIS, function()
     table.clear(historiqueNotifications)
@@ -9273,7 +9273,7 @@ local function fermerScript()
         environnementGlobal.__TENEBRES_FERMER = nil
     end
 end
-carteBouton(pages["Paramètres"], "Fermer le script", "Éteins Naoxy HUB jusqu'à la prochaine fois", "Fermer", COL.GRIS, function()
+carteBouton(pages["Paramètres"], "Fermer le script", "Éteins NAOXY HUB jusqu'à la prochaine fois", "Fermer", COL.GRIS, function()
     fermerScript()
 end)
 pcall(function()
@@ -9634,7 +9634,7 @@ end)
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 205),
 			Size = UDim2.new(1, -24, 0, 44),
-			Text = "Naoxy HUB",
+			Text = "NAOXY HUB",
 			Font = Enum.Font.GothamBlack,
 			TextSize = 31,
 			TextColor3 = BLANC,
@@ -9792,7 +9792,7 @@ end)
 			{0.39, "SYNCHRONISATION", "Activation des composants du menu"},
 			{0.64, "SYSTÈME VISUEL", "Préparation des affichages et des chams"},
 			{0.86, "CALIBRAGE FINAL", "Dernières vérifications de l'interface"},
-			{1.00, "ACCÈS AUTORISÉ", "Bienvenue dans Naoxy HUB"},
+			{1.00, "ACCÈS AUTORISÉ", "Bienvenue dans NAOXY HUB"},
 		}
 		local precedent = 0
 		for _, etape in ipairs(etapes) do
