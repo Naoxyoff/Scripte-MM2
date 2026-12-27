@@ -7867,7 +7867,11 @@ local function pas(dt)
 				farmCfg.paramsSol.RespectCanCollide = true
 			end
 			farmCfg.paramsSol.FilterDescendantsInstances = exclusions
-			local sol = rayonSolide(Vector3.new(nouvelle.X, pos.Y + 5, nouvelle.Z), Vector3.new(0, -10, 0), farmCfg.paramsSol)
+			-- Rayon lancé aussi depuis la hauteur visée : sous un podium, il partait de l'intérieur du bloc,
+			-- ne le voyait pas et ramenait le personnage au niveau du sol.
+			local hautRayon = math.max(pos.Y, visee.Y) + 5
+			local sol = rayonSolide(Vector3.new(nouvelle.X, hautRayon, nouvelle.Z),
+				Vector3.new(0, pos.Y - 5 - hautRayon, 0), farmCfg.paramsSol)
 			if sol then
 				-- Ne fait que descendre, jamais plus vite que la vitesse du curseur.
 				local yMaxSol = math.max(sol.Position.Y - PROFONDEUR_SOUS_PIECE, pos.Y - farmCfg.vitesse * dt)
