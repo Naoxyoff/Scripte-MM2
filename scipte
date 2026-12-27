@@ -3342,7 +3342,7 @@ flyControl.textes = {
 	["Anti Fling"] = { "Anti-projection", "Empêche les autres joueurs de te projeter à travers la map. Ton personnage reste stable." },
 	["Anti AFK"] = { "Rester connecté", "Évite que le jeu t'expulse pour inactivité. Tu peux laisser tourner sans toucher à rien." },
 	["Kill All"] = { "Éliminer tout le monde", "Quand tu es le tueur, un clic élimine tous les joueurs avec ton couteau." },
-	["Kill All Bleu contre Rouge"] = { "Kill All Bleu contre Rouge", "En Bleu contre Rouge, lance Kill All tout seul dès que tu as ton couteau." },
+	["Kill All Bleu contre Rouge"] = { "Kill All Bleu contre Rouge", "En Bleu contre Rouge, un seul Kill All à la réception du couteau, puis retour à ta place." },
 	["Auto Kill All"] = { "Éliminer en continu", "Quand tu es le tueur, élimine les joueurs en continu, sans que tu aies à cliquer." },
 	["Chams"] = { "Voir à travers les murs", "Montre les joueurs à travers les murs : rouge = tueur, bleu = shérif, vert = innocent." },
 	["Chams arme tombée"] = { "Trouver l'arme perdue", "Quand le shérif meurt, son pistolet s'illumine pour que tu le trouves tout de suite." },
@@ -4450,7 +4450,7 @@ do
 		etat.retour = true
 		local tpManuel = (flyControl.tpDernier or 0) >= snap.t
 		local deplace = (r.Position - snap.cf.Position).Magnitude > 3
-		if deplace and not tpManuel and hum.MoveDirection.Magnitude < 0.1 then
+		if deplace and not tpManuel and (snap.forcer or hum.MoveDirection.Magnitude < 0.1) then
 			pcall(function()
 				if hum.Sit and not snap.sit then hum.Sit = false end
 				if hum.PlatformStand and not snap.plat then hum.PlatformStand = false end
@@ -4604,6 +4604,7 @@ do
 		local hum = perso and perso:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 or auLobbyDuel(perso) then
 			table.clear(duel.vus)
+			duel.fait = false
 			return
 		end
 		local autres = 0
@@ -4618,14 +4619,18 @@ do
 				if duel.vus[p] then autres = autres + 1 end
 			end
 		end
-		if not aCouteau(joueur) or (autres < 2 and not equipeDuel()) then return end
+		-- Une seule fois par couteau reçu : réarmé quand tu ne l'as plus (mort, lobby, fin de manche).
+		if not aCouteau(joueur) then duel.fait = false return end
+		if duel.fait or (autres < 2 and not equipeDuel()) then return end
 		if etat.auto or etat.killAll or etat.tientAutreOutil() then return end
-		duel.prochain = maintenant + 1.5
+		duel.fait = true
 		if duel.annonce ~= generationManche then
 			duel.annonce = generationManche
 			if notifierInterface then notifierInterface("Bleu contre Rouge détecté : Kill All", Color3.fromRGB(255, 255, 255), "duel_" .. generationManche) end
 		end
 		duel.lancer()
+		-- Retour à ta place même si tu es en train de marcher.
+		if etat.snap then etat.snap.forcer = true end
 	end
 
 	carteBouton(pages["Combat"], "Kill All",
