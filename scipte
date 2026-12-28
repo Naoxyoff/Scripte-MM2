@@ -2835,16 +2835,16 @@ local cadre = creer("CanvasGroup", {
 coins(cadre, 16)
 local poigneeRedimensionnement = creer("TextButton", {
 	Name = "PoigneeRedimensionnement",
-	Size = UDim2.fromOffset(24, 24),
+	Size = UDim2.fromOffset(20, 20),
 	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -5, 1, -5),
+	Position = UDim2.new(1, -4, 1, -4),
 	BackgroundColor3 = COL.CARTE_CLAIRE,
 	BackgroundTransparency = 0.12,
 	BorderSizePixel = 0,
 	Text = "◢",
 	TextColor3 = COL.ORCHIDEE,
 	Font = Enum.Font.GothamBold,
-	TextSize = 16,
+	TextSize = 13,
 	AutoButtonColor = false,
 	ZIndex = 100,
 	Active = true,
@@ -3310,24 +3310,41 @@ do
 end
 
 local lateral = creer("Frame", {
-	Size = UDim2.new(1, -24, 0, 48),
-	Position = UDim2.new(0, 12, 1, -58),
-	BackgroundColor3 = COL.LATERAL,
-	BorderSizePixel = 0,
-}, cadre)
-
-coins(lateral, 14)
-local navigation = creer("Frame", {
-	Name = "NavigationCategories",
-	Size = UDim2.new(1, -34, 1, -10),
-	Position = UDim2.fromOffset(6, 5),
+	Size = UDim2.new(1, -38, 0, 52),
+	Position = UDim2.new(0, 12, 1, -60),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
-}, lateral)
+	ZIndex = 2,
+}, cadre)
 
-creer("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder }, navigation)
+local blocsNavigation = {}
+
+do
+	local navigation = creer("Frame", {
+		Name = "NavigationCategories",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	}, lateral)
+
+	creer("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, navigation)
+
+	-- Un onglet seul à gauche, puis deux blocs de quatre.
+	for i, nombre in ipairs({ 1, 4, 4 }) do
+		local bloc = creer("Frame", {
+			Size = UDim2.new(nombre / 9, -math.floor(16 * nombre / 9 + 0.5), 1, 0),
+			LayoutOrder = i,
+			BackgroundColor3 = COL.LATERAL,
+			BorderSizePixel = 0,
+		}, navigation)
+		coins(bloc, 16)
+		creer("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder }, bloc)
+		blocsNavigation[i] = { cadre = bloc, nombre = nombre }
+	end
+end
+
 local contenu = creer("Frame", {
-	Size = UDim2.new(1, 0, 1, -HAUT_ENTETE - 67),
+	Size = UDim2.new(1, 0, 1, -HAUT_ENTETE - 77),
 	Position = UDim2.fromOffset(0, HAUT_ENTETE + 1),
 	BackgroundTransparency = 1,
 	ClipsDescendants = true,
@@ -3377,55 +3394,142 @@ local function selectionner(nom)
 	end
 	for n, o in pairs(onglets) do
 		local sel = (n == nom)
-		tw(o.bouton, {
+		local couleur = sel and COL.BLANC or COL.MUET
+		tw(o.bulle, {
+			Size = UDim2.fromOffset(sel and 40 or 30, sel and 40 or 26),
+			Position = UDim2.new(0.5, 0, 0, sel and 6 or 20),
 			BackgroundTransparency = sel and 0 or 1,
-			BackgroundColor3 = sel and Color3.fromRGB(20, 30, 54) or Color3.fromRGB(16, 23, 42),
-			TextColor3 = sel and COL.BLANC or COL.MUET,
-		}, 0.15)
-		tw(o.barre, { BackgroundTransparency = sel and 0 or 1 }, 0.15)
-		if o.contour then
-			tw(o.contour, {
-				Transparency = sel and 0.3 or 0.82,
-				Color = sel and Color3.fromRGB(77, 227, 255) or Color3.fromRGB(40, 62, 104),
-			}, 0.18)
+		}, 0.22, Enum.EasingStyle.Quint)
+		tw(o.anneau, { Transparency = sel and 0 or 1 }, 0.18)
+		tw(o.libelle, { TextColor3 = sel and Color3.fromRGB(77, 227, 255) or COL.MUET }, 0.15)
+		for _, piece in ipairs(o.pieces) do
+			tw(piece.objet, { [piece.propriete] = couleur }, 0.15)
 		end
 	end
 end
 
+-- Icônes dessinées avec des cadres (repère de 20 x 20), sans image à charger.
+-- "t" = trait, "c" = cercle vide, "r" = rectangle vide, "p" = point plein.
+flyControl.iconesOnglets = {
+	-- Deux pièces avec reflet ; "zone" ne garde de la pièce arrière que la partie non cachée.
+	["Auto Farm"] = {
+		{ "c", 7, 7, 12, 12, zone = { 0, 0, 20, 5 } },
+		{ "c", 7, 7, 12, 12, zone = { 0, 5, 5, 10 } },
+		{ "c", 12, 12, 14, 14 },
+		{ "t", 10, 10, 5, 2, -45 },
+		{ "t", 17, 3, 5, 1, 0 },
+		{ "t", 17, 3, 5, 1, 90 },
+	},
+	["Visuel"] = { { "c", 10, 10, 18, 11 }, { "p", 10, 10, 5, 5 } },
+	["Déplacement"] = { { "t", 6, 7, 8, 2, 45 }, { "t", 6, 13, 8, 2, -45 }, { "t", 13, 7, 8, 2, 45 }, { "t", 13, 13, 8, 2, -45 } },
+	["Combat"] = { { "c", 10, 10, 13, 13 }, { "t", 10, 3, 5, 2, 90 }, { "t", 10, 17, 5, 2, 90 }, { "t", 3, 10, 5, 2, 0 }, { "t", 17, 10, 5, 2, 0 } },
+	["Joueurs"] = { { "c", 7, 6, 7, 7 }, { "r", 7, 15, 11, 7 }, { "c", 15, 8, 5, 5 }, { "t", 16, 14, 5, 2, 0 } },
+	["Avatar"] = { { "c", 10, 6, 8, 8 }, { "r", 10, 15, 15, 7 } },
+	["Statistiques"] = { { "t", 4, 14, 7, 3, 90 }, { "t", 10, 10, 15, 3, 90 }, { "t", 16, 12, 11, 3, 90 } },
+	-- Serveur : deux baies avec leur voyant.
+	["Système"] = {
+		{ "r", 10, 6, 17, 8 },
+		{ "r", 10, 15, 17, 8 },
+		{ "p", 6, 6, 2, 2 },
+		{ "p", 6, 15, 2, 2 },
+		{ "t", 12, 6, 6, 2, 0 },
+		{ "t", 12, 15, 6, 2, 0 },
+	},
+	["Paramètres"] = { { "t", 10, 6, 17, 2, 0 }, { "t", 10, 14, 17, 2, 0 }, { "p", 7, 6, 6, 6 }, { "p", 13, 14, 6, 6 } },
+}
+
+flyControl.dessinerIcone = function(nom, parent)
+	local zone = creer("Frame", {
+		Size = UDim2.fromOffset(20, 20),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+	}, parent)
+	local pieces = {}
+	for _, f in ipairs(flyControl.iconesOnglets[nom] or {}) do
+		local genre, x, y, l, h, angle = f[1], f[2], f[3], f[4], f[5], f[6]
+		local creux = genre == "c" or genre == "r"
+		-- Le contour s'ajoute à l'extérieur du cadre : on le retire de la taille.
+		local retrait = creux and 3 or 0
+		local support = zone
+		if f.zone then
+			support = creer("Frame", {
+				Size = UDim2.fromOffset(f.zone[3], f.zone[4]),
+				Position = UDim2.fromOffset(f.zone[1], f.zone[2]),
+				BackgroundTransparency = 1,
+				ClipsDescendants = true,
+			}, zone)
+			x, y = x - f.zone[1], y - f.zone[2]
+		end
+		local forme = creer("Frame", {
+			Size = UDim2.fromOffset(l - retrait, h - retrait),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(x, y),
+			Rotation = angle or 0,
+			BackgroundColor3 = COL.MUET,
+			BackgroundTransparency = creux and 1 or 0,
+			BorderSizePixel = 0,
+		}, support)
+		if genre == "r" then
+			coins(forme, 3)
+		else
+			pilule(forme)
+		end
+		if creux then
+			local trait = creer("UIStroke", { Thickness = 1.6, Color = COL.MUET }, forme)
+			table.insert(pieces, { objet = trait, propriete = "Color" })
+		else
+			table.insert(pieces, { objet = forme, propriete = "BackgroundColor3" })
+		end
+	end
+	return pieces
+end
+
 local function ajouterOnglet(nom, index, libelle)
 	libelle = libelle or nom
+	local rang = index
+	local bloc = nil
+	for _, candidat in ipairs(blocsNavigation) do
+		bloc = candidat
+		if rang <= candidat.nombre then break end
+		rang = rang - candidat.nombre
+	end
 	local b = creer("TextButton", {
-		Size = UDim2.new(1 / 9, 0, 1, 0),
+		Size = UDim2.new(1 / bloc.nombre, 0, 1, 0),
 		LayoutOrder = index,
-		BackgroundColor3 = Color3.fromRGB(16, 23, 42),
 		BackgroundTransparency = 1,
-		Text = libelle,
-		TextColor3 = COL.MUET,
-		Font = Enum.Font.GothamMedium,
-		TextSize = 11,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = "",
 		AutoButtonColor = false,
-	}, navigation)
-	coins(b, 11)
-	local contourOnglet =
-		creer("UIStroke", { Thickness = 1, Color = Color3.fromRGB(40, 62, 104), Transparency = 0.82, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
-	local barre = creer("Frame", {
-		Size = UDim2.new(0.5, 0, 0, 3),
-		Position = UDim2.new(0.25, 0, 1, -4),
-		BackgroundColor3 = Color3.fromRGB(77, 227, 255),
+	}, bloc.cadre)
+	local bulle = creer("Frame", {
+		Size = UDim2.fromOffset(30, 26),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, 20),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	}, b)
-	pilule(barre)
+	pilule(bulle)
+	flyControl.degradeLogo(bulle, 45)
+	local anneau = creer("UIStroke", { Thickness = 3, Color = COL.FOND, Transparency = 1 }, bulle)
+	local pieces = flyControl.dessinerIcone(nom, bulle)
+	local texteOnglet = creer("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 12),
+		Position = UDim2.new(0, 0, 1, -15),
+		BackgroundTransparency = 1,
+		TextColor3 = COL.MUET,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 10,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, b)
+	figerTexte(texteOnglet, libelle)
 	connecter(b.MouseEnter, function()
-		if b.BackgroundTransparency > 0.5 then tw(b, { BackgroundTransparency = 0.7, TextColor3 = COL.TEXTE }, 0.1) end
+		if bulle.BackgroundTransparency > 0.5 then tw(texteOnglet, { TextColor3 = COL.TEXTE }, 0.1) end
 	end)
 	connecter(b.MouseLeave, function()
-		if b.BackgroundTransparency > 0.5 then tw(b, { BackgroundTransparency = 1, TextColor3 = COL.MUET }, 0.1) end
+		if bulle.BackgroundTransparency > 0.5 then tw(texteOnglet, { TextColor3 = COL.MUET }, 0.1) end
 	end)
 	connecter(b.Activated, function() selectionner(nom) end)
-	figerTexte(b, libelle)
-	onglets[nom] = { bouton = b, barre = barre, contour = contourOnglet }
+	onglets[nom] = { bulle = bulle, anneau = anneau, libelle = texteOnglet, pieces = pieces }
 end
 
 do
@@ -4518,11 +4622,11 @@ end
 
 do
 	local ORDRE_ONGLETS = {
-		{ cle = "Auto Farm", libelle = "Récolte de pièces", court = "Farm" },
+		{ cle = "Joueurs", libelle = "Les joueurs", court = "Joueurs" },
 		{ cle = "Visuel", libelle = "Vision et repérage", court = "Vision" },
 		{ cle = "Déplacement", libelle = "Mouvements", court = "Mouvement" },
 		{ cle = "Combat", libelle = "Combat et défense", court = "Combat" },
-		{ cle = "Joueurs", libelle = "Les joueurs", court = "Joueurs" },
+		{ cle = "Auto Farm", libelle = "Récolte de pièces", court = "Farm" },
 		{ cle = "Avatar", libelle = "Mon avatar", court = "Avatar" },
 		{ cle = "Statistiques", libelle = "Mes statistiques", court = "Stats" },
 		{ cle = "Système", libelle = "Système et FPS", court = "Système" },
