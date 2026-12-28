@@ -10100,7 +10100,452 @@ do
 	end)
 end
 
-(function()
+-- Calculateur de valeur : inventaire d'un joueur, classé par rareté.
+-- Les valeurs viennent de valeurs.txt ([Rareté] puis "Nom (Knife/Gun) (année) = valeur"), à jour sans toucher au script.
+;(function()
+	local page = pages["Joueurs"]
+	local RS = game:GetService("ReplicatedStorage")
+	local URL_VALEURS = "https://raw.githubusercontent.com/Naoxyoff/Scripte-MM2/main/valeurs.txt"
+	local FICHIER_LOCAL = "naoxy_valeurs.txt"
+	local RARETES = {
+		{ "Chroma", Color3.fromRGB(255, 120, 220) },
+		{ "Ancient", Color3.fromRGB(190, 110, 255) },
+		{ "Godly", Color3.fromRGB(255, 80, 190) },
+		{ "Unique", Color3.fromRGB(255, 200, 60) },
+		{ "Vintage", Color3.fromRGB(255, 160, 60) },
+		{ "Legendary", Color3.fromRGB(255, 80, 90) },
+		{ "Rare", Color3.fromRGB(80, 220, 120) },
+		{ "Uncommon", Color3.fromRGB(80, 190, 255) },
+		{ "Common", Color3.fromRGB(180, 190, 205) },
+		{ "Autre", Color3.fromRGB(130, 140, 160) },
+	}
+
+	-- Tout en bas de la catégorie, sous la liste des joueurs.
+	section(page, "Valeur d'un inventaire").LayoutOrder = 900000
+	local boite = carte(page, 340)
+	boite.LayoutOrder = 900001
+
+	local function bouton(libelle, position, taille)
+		local b = creer("TextButton", {
+			Position = position,
+			Size = taille,
+			BackgroundColor3 = Color3.fromRGB(20, 30, 54),
+			BorderSizePixel = 0,
+			Text = libelle,
+			TextColor3 = COL.BLANC,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			AutoButtonColor = true,
+		}, boite)
+		coins(b, 9)
+		return b
+	end
+
+	local precedent = bouton("<", UDim2.fromOffset(10, 10), UDim2.fromOffset(32, 32))
+	local nomChoisi = texte(boite, {
+		Position = UDim2.fromOffset(48, 10),
+		Size = UDim2.new(1, -228, 0, 32),
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local suivant = bouton(">", UDim2.new(1, -174, 0, 10), UDim2.fromOffset(32, 32))
+	local calculer = bouton("Calculer", UDim2.new(1, -134, 0, 10), UDim2.fromOffset(124, 32))
+	calculer.BackgroundColor3 = Color3.fromRGB(22, 140, 200)
+
+	local total = texte(boite, {
+		Position = UDim2.fromOffset(12, 48),
+		Size = UDim2.new(1, -24, 0, 22),
+		Text = "Valeur totale : —",
+		TextColor3 = Color3.fromRGB(77, 227, 255),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 17,
+	})
+	local etat = texte(boite, {
+		Position = UDim2.fromOffset(12, 70),
+		Size = UDim2.new(1, -24, 0, 16),
+		Text = "Choisis un joueur puis appuie sur Calculer",
+		TextColor3 = COL.MUET,
+		TextSize = 11,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local liste = creer("ScrollingFrame", {
+		Position = UDim2.fromOffset(10, 90),
+		Size = UDim2.new(1, -20, 1, -100),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, boite)
+	creer("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, liste)
+
+	local choisi = nil
+	local occupe = false
+
+	local function changer(pas)
+		local joueurs = Players:GetPlayers()
+		local rang = table.find(joueurs, choisi) or 1
+		choisi = joueurs[(rang - 1 + pas) % #joueurs + 1]
+		nomChoisi.Text = choisi and choisi.Name or "—"
+	end
+	changer(1)
+	connecter(precedent.Activated, function() changer(-1) end)
+	connecter(suivant.Activated, function() changer(1) end)
+
+	local function cle(nom) return (string.lower(nom):gsub("[^%w]", "")) end
+
+	-- "Aurora (Gun) (2021)" donne : "aurora", "gun", "2021".
+	local function decomposer(nom)
+		local genre = string.match(nom, "%((Gun)%)") or string.match(nom, "%((Knife)%)")
+		local annee = string.match(nom, "%((%d%d%d%d)%)")
+		local base = nom:gsub("%s*%(Gun%)", ""):gsub("%s*%(Knife%)", ""):gsub("%s*%(%d%d%d%d%)", "")
+		return cle(base), genre and string.lower(genre), annee
+	end
+
+	local function ranger(index, rarete, base, genre, annee, valeur)
+		index[rarete] = index[rarete] or {}
+		local fiches = index[rarete][base] or {}
+		index[rarete][base] = fiches
+		for _, f in ipairs(fiches) do
+			if f.genre == genre and f.annee == annee then
+				f.valeur = valeur
+				return
+			end
+		end
+		fiches[#fiches + 1] = { genre = genre, annee = annee, valeur = valeur }
+	end
+
+	-- Une ligne sans rareté au-dessus d'elle ("*") vaut pour toutes les raretés et passe en premier.
+	local function ajouterValeurs(index, contenu)
+		local rarete = "*"
+		for ligne in string.gmatch(contenu or "", "[^\r\n]+") do
+			local section_ = string.match(ligne, "^%s*%[(.-)%]%s*$")
+			local nom, valeur = string.match(ligne, "^%s*([^#=][^=]-)%s*=%s*(%-?[%d%s,]+)$")
+			local nombre = valeur and tonumber((valeur:gsub("[%s,]", "")))
+			if section_ then
+				rarete = section_
+			elseif nom and nombre then
+				local base, genre, annee = decomposer(nom)
+				ranger(index, rarete, base, genre, annee, nombre)
+				-- "Rainbow Gun" doit aussi répondre pour l'arme "Rainbow" de type pistolet.
+				local court, fin = string.match(nom, "^(.-)%s+(%a+)$")
+				if fin == "Gun" or fin == "Knife" then ranger(index, rarete, cle(court), string.lower(fin), annee, nombre) end
+			end
+		end
+	end
+
+	local function chargerValeurs()
+		local index = {}
+		local ok, corps = pcall(function() return game:HttpGet(URL_VALEURS .. "?t=" .. tostring(os.time())) end)
+		if ok then ajouterValeurs(index, corps) end
+		pcall(function()
+			if isfile and readfile and isfile(FICHIER_LOCAL) then ajouterValeurs(index, readfile(FICHIER_LOCAL)) end
+		end)
+		return index
+	end
+
+	-- La fiche qui colle le mieux au type et à l'année ; rien si deux fiches à égalité se contredisent.
+	local function choisirFiche(fiches, genre, annee)
+		local meilleure, score, doute = nil, -1, false
+		for _, f in ipairs(fiches or {}) do
+			if (not f.genre or not genre or f.genre == genre) and (not f.annee or not annee or f.annee == annee) then
+				local s = (f.annee == annee and 4 or 0) + (f.genre == genre and 2 or 0)
+				if s > score then
+					meilleure, score, doute = f.valeur, s, false
+				elseif s == score and f.valeur ~= meilleure then
+					doute = true
+				end
+			end
+		end
+		if not doute then return meilleure end
+	end
+
+	local function trouverValeur(index, rarete, base, genre, annee)
+		local directe = index["*"] and choisirFiche(index["*"][base], genre, annee)
+		if directe then return directe end
+		if index[rarete] and index[rarete][base] then return choisirFiche(index[rarete][base], genre, annee) end
+		-- Rareté absente du fichier (Noël, Halloween…) : seulement si le nom n'existe que dans une seule.
+		local seule, nombre = nil, 0
+		for _, noms in pairs(index) do
+			if noms[base] then
+				seule, nombre = noms[base], nombre + 1
+			end
+		end
+		if nombre == 1 then return choisirFiche(seule, genre, annee) end
+	end
+
+	local function possede(brut)
+		return type(brut) == "table" and type(brut.Weapons) == "table" and type(brut.Weapons.Owned) == "table"
+	end
+
+	local function appeler(distant, argument)
+		local reponse, fini = nil, false
+		task.spawn(function()
+			local reussi, r = pcall(function() return distant:InvokeServer(argument) end)
+			reponse = reussi and r or ("erreur : " .. tostring(r))
+			fini = true
+		end)
+		local debut = os.clock()
+		while not fini and os.clock() - debut < 6 do
+			task.wait(0.1)
+		end
+		return reponse, fini
+	end
+
+	-- Renvoie l'inventaire, ou nil et la raison précise de l'échec.
+	local function lireInventaire(cible)
+		local ok, distant = pcall(function() return RS.Remotes.Extras.GetFullInventory end)
+		if not ok or not distant then return nil, "GetFullInventory introuvable" end
+		local raison = "aucune réponse en 6 s"
+		-- Le jeu attend en principe le joueur lui-même ; le nom sert de second essai.
+		for essai, argument in ipairs({ cible, cible.Name }) do
+			etat.Text = "Demande de l'inventaire au jeu, essai " .. essai .. "/2…"
+			local reponse, fini = appeler(distant, argument)
+			if possede(reponse) then return reponse end
+			if fini then
+				if type(reponse) == "table" then
+					local cles = {}
+					for k in pairs(reponse) do
+						cles[#cles + 1] = tostring(k)
+					end
+					raison = "format inconnu (" .. table.concat(cles, ", ", 1, math.min(#cles, 6)) .. ")"
+				else
+					raison = "réponse : " .. tostring(reponse)
+				end
+			end
+		end
+		return nil, raison
+	end
+
+	local catalogueConnu = nil
+
+	-- Nombre d'armes de l'inventaire que cette table sait nommer : sert à reconnaître la bonne liste.
+	local function reconnues(liste, ids)
+		if type(liste) ~= "table" then return 0 end
+		local n = 0
+		for _, id in ipairs(ids) do
+			local e = rawget(liste, id)
+			if type(e) == "table" and rawget(e, "ItemName") then n = n + 1 end
+		end
+		return n
+	end
+
+	-- Chaque essai tourne dans son propre fil avec une limite de temps : aucun ne peut bloquer le suivant.
+	local function essayer(fonction, identite, limite)
+		local resultat, fini = nil, false
+		task.spawn(function()
+			local ok, r = pcall(function()
+				local changerIdentite = setthreadidentity or setidentity or set_thread_identity
+				if identite and changerIdentite then pcall(changerIdentite, identite) end
+				return fonction()
+			end)
+			if ok then resultat = r end
+			fini = true
+		end)
+		local debut = os.clock()
+		while not fini and os.clock() - debut < (limite or 4) do
+			task.wait(0.1)
+		end
+		return resultat
+	end
+
+	-- Dernier recours : retrouver la liste que le jeu garde déjà en mémoire.
+	local function chercherEnMemoire(ids)
+		if not getgc then return nil end
+		local meilleur, score = nil, 0
+		for i, t in ipairs(getgc(true)) do
+			if type(t) == "table" then
+				local n = reconnues(t, ids)
+				if n > score then
+					meilleur, score = t, n
+				end
+			end
+			if i % 4000 == 0 then task.wait() end
+		end
+		return meilleur
+	end
+
+	local function catalogue(brut)
+		local ids = {}
+		for k, v in pairs(brut.Weapons.Owned) do
+			local id = k
+			if type(k) == "number" then id = type(v) == "table" and (v.Name or v.ItemName or v.Key or v.Id) or v end
+			if id then ids[#ids + 1] = id end
+		end
+		if reconnues(catalogueConnu, ids) > 0 then return catalogueConnu end
+
+		local function module()
+			local sync = require(RS.Database.Sync)
+			return sync.Weapons or sync.Item
+		end
+		local methodes = {
+			{
+				"serveur",
+				function() return essayer(function() return RS:FindFirstChild("GetSyncData", true):InvokeServer("Item") end) end,
+			},
+			{ "module", function() return essayer(module, 2) end },
+			{ "module direct", function() return essayer(module) end },
+			{
+				"sous-module",
+				function()
+					return essayer(function()
+						local dossier = RS.Database.Sync
+						return require(dossier:FindFirstChild("Item") or dossier:FindFirstChild("Weapons"))
+					end, 2)
+				end,
+			},
+			{ "mémoire", function() return essayer(function() return chercherEnMemoire(ids) end, nil, 15) end },
+		}
+		for _, methode in ipairs(methodes) do
+			etat.Text = "Lecture de la liste des armes (" .. methode[1] .. ")…"
+			local liste = methode[2]()
+			if reconnues(liste, ids) > 0 then
+				catalogueConnu = liste
+				DIAG.consigner("Valeur : liste des armes lue par « " .. methode[1] .. " »")
+				return liste
+			end
+		end
+		return nil
+	end
+
+	local function armesPossedees(brut, armes, index)
+		local groupes, somme, inconnues = {}, 0, 0
+		for k, v in pairs(brut.Weapons.Owned) do
+			local id, nombre = k, 1
+			if type(k) == "number" then
+				if type(v) == "table" then
+					id, nombre = v.Name or v.ItemName or v.Key or v.Id, tonumber(v.Amount) or 1
+				else
+					id = v
+				end
+			elseif type(v) == "number" then
+				nombre = v
+			elseif type(v) == "table" then
+				nombre = tonumber(v.Amount) or 1
+			end
+			local info = id and armes[id]
+			local code = tostring(id)
+			local nom = (info and info.ItemName) or code
+			local origine = (info and info.Rarity) or "Autre"
+			if info and info.Chroma then
+				origine = "Chroma"
+				if not string.find(string.lower(nom), "chroma", 1, true) then nom = "Chroma " .. nom end
+			end
+			-- Le type et l'année viennent de la fiche du jeu, sinon de l'identifiant ("Candy_G_2026").
+			local base, genre, annee = decomposer(nom)
+			local type_ = info and string.lower(tostring(info.ItemType))
+			if type_ == "gun" or type_ == "knife" then
+				genre = type_
+			elseif not genre then
+				genre = (string.find(code, "_G_") or string.find(code, "_G$")) and "gun"
+					or (string.find(code, "_K_") or string.find(code, "_K$")) and "knife"
+					or nil
+			end
+			annee = annee or string.match(tostring(info and info.Year or ""), "%d%d%d%d") or string.match(code, "_(20%d%d)")
+			local valeur = trouverValeur(index, origine, base, genre, annee)
+			local rarete = "Autre"
+			for _, r in ipairs(RARETES) do
+				if r[1] == origine then rarete = origine end
+			end
+			if not valeur then
+				inconnues = inconnues + 1
+			elseif valeur > 0 then
+				somme = somme + valeur * nombre
+			end
+			if annee and not string.find(nom, annee, 1, true) then nom = nom .. " (" .. annee .. ")" end
+			groupes[rarete] = groupes[rarete] or {}
+			table.insert(groupes[rarete], { nom = nom, nombre = nombre, valeur = valeur })
+		end
+		return groupes, somme, inconnues
+	end
+
+	local function milliers(n)
+		local s = tostring(math.floor(n + 0.5))
+		return (s:reverse():gsub("(%d%d%d)", "%1 "):reverse():gsub("^ ", ""))
+	end
+
+	local function afficher(groupes)
+		local rang = 0
+		local function ligne(gauche, droite, couleur, gras)
+			rang = rang + 1
+			local l = texte(liste, {
+				Size = UDim2.new(1, -8, 0, gras and 20 or 17),
+				LayoutOrder = rang,
+				Text = gauche,
+				TextColor3 = couleur,
+				Font = gras and Enum.Font.GothamBlack or Enum.Font.Gotham,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+			texte(l, { Size = UDim2.fromScale(1, 1), Text = droite, TextColor3 = couleur, TextXAlignment = Enum.TextXAlignment.Right })
+		end
+		for _, r in ipairs(RARETES) do
+			local objets = groupes[r[1]]
+			if objets then
+				-- Inestimables d'abord, valeurs inconnues à la fin.
+				local function poids(o)
+					if not o.valeur then return -2 end
+					return o.valeur < 0 and math.huge or o.valeur
+				end
+				table.sort(objets, function(a, b)
+					if poids(a) ~= poids(b) then return poids(a) > poids(b) end
+					return a.nom < b.nom
+				end)
+				local sousTotal = 0
+				for _, o in ipairs(objets) do
+					sousTotal = sousTotal + math.max(o.valeur or 0, 0) * o.nombre
+				end
+				ligne(string.upper(r[1]) .. " (" .. #objets .. ")", milliers(sousTotal), r[2], true)
+				for _, o in ipairs(objets) do
+					local montant = "?"
+					if o.valeur then
+						montant = o.valeur < 0 and "Inestimable" or o.valeur == 0 and "<1" or milliers(o.valeur * o.nombre)
+					end
+					ligne(o.nom .. (o.nombre > 1 and "  x" .. o.nombre or ""), montant, COL.TEXTE)
+				end
+			end
+		end
+	end
+
+	connecter(calculer.Activated, function()
+		if occupe then return end
+		if not choisi or not choisi.Parent then changer(1) end
+		if not choisi then return end
+		occupe = true
+		local cible = choisi
+		for _, o in ipairs(liste:GetChildren()) do
+			if o:IsA("GuiObject") then o:Destroy() end
+		end
+		total.Text = "Valeur totale : —"
+		etat.Text = "Lecture de l'inventaire de " .. cible.Name .. "…"
+		lancerTache(function()
+			local ok, erreur = pcall(function()
+				local brut, raison = lireInventaire(cible)
+				if not brut then
+					etat.Text = "Inventaire illisible : " .. raison
+					DIAG.consigner("Valeur : " .. raison)
+					return
+				end
+				local armes = catalogue(brut)
+				if not armes then
+					armes = {}
+					DIAG.consigner("Valeur : catalogue des armes illisible")
+				end
+				local groupes, somme, inconnues = armesPossedees(brut, armes, chargerValeurs())
+				afficher(groupes)
+				total.Text = "Valeur totale : " .. milliers(somme)
+				etat.Text = cible.Name .. (inconnues > 0 and (" · " .. inconnues .. " arme(s) sans valeur, non comptée(s)") or " · toutes les armes comptées") .. (next(armes) == nil and " · liste des armes introuvable" or "")
+			end)
+			if not ok then
+				etat.Text = "Erreur pendant le calcul"
+				warn("[NAOXY HUB] valeur : " .. tostring(erreur))
+			end
+			occupe = false
+		end)
+	end)
+end)()
+
+;(function()
 	for _, page in pairs(pages) do
 		local elements = {}
 		for _, o in ipairs(page:GetChildren()) do
@@ -10134,7 +10579,7 @@ end
 	end
 end)()
 
-selectionner("Auto Farm")
+selectionner("Joueurs")
 local reduit = false
 
 local function sauvegarderPositionBarre()
