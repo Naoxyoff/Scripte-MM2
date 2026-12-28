@@ -10122,63 +10122,120 @@ end
 
 	-- Tout en bas de la catégorie, sous la liste des joueurs.
 	section(page, "Valeur d'un inventaire").LayoutOrder = 900000
-	local boite = carte(page, 340)
+	local boite = carte(page, 500)
 	boite.LayoutOrder = 900001
 
-	local function bouton(libelle, position, taille)
+	local FOND, FOND_CLAIR = Color3.fromRGB(17, 26, 47), Color3.fromRGB(26, 38, 68)
+	local CYAN = Color3.fromRGB(77, 227, 255)
+
+	local function cadre(parent, position, taille, couleur, rayon)
+		local f = creer("Frame", { Position = position, Size = taille, BackgroundColor3 = couleur, BorderSizePixel = 0 }, parent)
+		coins(f, rayon)
+		return f
+	end
+
+	local function contour(objet, couleur, transparence)
+		return creer("UIStroke", { Thickness = 1, Color = couleur, Transparency = transparence, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, objet)
+	end
+
+	local function bouton(libelle, position, taille, parent)
 		local b = creer("TextButton", {
 			Position = position,
 			Size = taille,
-			BackgroundColor3 = Color3.fromRGB(20, 30, 54),
+			BackgroundColor3 = FOND_CLAIR,
 			BorderSizePixel = 0,
 			Text = libelle,
 			TextColor3 = COL.BLANC,
 			Font = Enum.Font.GothamBold,
-			TextSize = 12,
+			TextSize = 13,
 			AutoButtonColor = true,
-		}, boite)
-		coins(b, 9)
+		}, parent)
+		coins(b, 10)
 		return b
 	end
 
-	local precedent = bouton("<", UDim2.fromOffset(10, 10), UDim2.fromOffset(32, 32))
-	local nomChoisi = texte(boite, {
-		Position = UDim2.fromOffset(48, 10),
-		Size = UDim2.new(1, -228, 0, 32),
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Center,
+	-- Joueur choisi : portrait, pseudo, flèches et bouton de calcul.
+	local entete = cadre(boite, UDim2.fromOffset(10, 10), UDim2.new(1, -20, 0, 60), FOND, 12)
+	local portrait = creer("ImageLabel", {
+		Position = UDim2.fromOffset(8, 7),
+		Size = UDim2.fromOffset(46, 46),
+		BackgroundColor3 = FOND_CLAIR,
+		BorderSizePixel = 0,
+	}, entete)
+	pilule(portrait)
+	contour(portrait, CYAN, 0.35)
+	local nomChoisi = texte(entete, {
+		Position = UDim2.fromOffset(64, 12),
+		Size = UDim2.new(1, -262, 0, 20),
+		Font = Enum.Font.GothamBlack,
+		TextSize = 15,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	local suivant = bouton(">", UDim2.new(1, -174, 0, 10), UDim2.fromOffset(32, 32))
-	local calculer = bouton("Calculer", UDim2.new(1, -134, 0, 10), UDim2.fromOffset(124, 32))
-	calculer.BackgroundColor3 = Color3.fromRGB(22, 140, 200)
-
-	local total = texte(boite, {
-		Position = UDim2.fromOffset(12, 48),
-		Size = UDim2.new(1, -24, 0, 22),
-		Text = "Valeur totale : —",
-		TextColor3 = Color3.fromRGB(77, 227, 255),
-		Font = Enum.Font.GothamBlack,
-		TextSize = 17,
+	local pseudo = texte(entete, {
+		Position = UDim2.fromOffset(64, 32),
+		Size = UDim2.new(1, -262, 0, 16),
+		TextColor3 = COL.MUET,
+		TextSize = 11,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
+	local precedent = bouton("‹", UDim2.new(1, -190, 0, 13), UDim2.fromOffset(34, 34), entete)
+	local suivant = bouton("›", UDim2.new(1, -152, 0, 13), UDim2.fromOffset(34, 34), entete)
+	precedent.TextSize, suivant.TextSize = 20, 20
+	local calculer = bouton("Calculer", UDim2.new(1, -110, 0, 13), UDim2.fromOffset(100, 34), entete)
+	calculer.BackgroundColor3 = Color3.fromRGB(22, 150, 210)
+
+	-- Bandeau du total.
+	local bandeau = cadre(boite, UDim2.fromOffset(10, 78), UDim2.new(1, -20, 0, 64), Color3.new(1, 1, 1), 12)
+	creer("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(16, 52, 86), Color3.fromRGB(34, 26, 70)) }, bandeau)
+	contour(bandeau, CYAN, 0.6)
+	local titreTotal = texte(bandeau, {
+		Position = UDim2.fromOffset(14, 9),
+		Size = UDim2.new(0.62, -14, 0, 14),
+		Text = "VALEUR TOTALE",
+		TextColor3 = COL.MUET,
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+	})
+	local total = texte(bandeau, {
+		Position = UDim2.fromOffset(14, 24),
+		Size = UDim2.new(0.62, -14, 0, 32),
+		Text = "—",
+		TextColor3 = CYAN,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 28,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+	local function compteur(y)
+		return texte(bandeau, {
+			Position = UDim2.new(0.62, 0, 0, y),
+			Size = UDim2.new(0.38, -14, 0, 16),
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Right,
+		})
+	end
+	local nombreArmes, nombreInconnues = compteur(15), compteur(34)
+	nombreInconnues.TextColor3 = COL.MUET
+	nombreInconnues.TextSize = 11
+
 	local etat = texte(boite, {
-		Position = UDim2.fromOffset(12, 70),
-		Size = UDim2.new(1, -24, 0, 16),
+		Position = UDim2.fromOffset(14, 212),
+		Size = UDim2.new(1, -28, 0, 16),
 		Text = "Choisis un joueur puis appuie sur Calculer",
 		TextColor3 = COL.MUET,
 		TextSize = 11,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	local liste = creer("ScrollingFrame", {
-		Position = UDim2.fromOffset(10, 90),
-		Size = UDim2.new(1, -20, 1, -100),
+		Position = UDim2.fromOffset(10, 234),
+		Size = UDim2.new(1, -20, 1, -244),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = CYAN,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, boite)
-	creer("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, liste)
+	creer("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, liste)
 
 	local choisi = nil
 	local occupe = false
@@ -10187,7 +10244,10 @@ end
 		local joueurs = Players:GetPlayers()
 		local rang = table.find(joueurs, choisi) or 1
 		choisi = joueurs[(rang - 1 + pas) % #joueurs + 1]
-		nomChoisi.Text = choisi and choisi.Name or "—"
+		if not choisi then return end
+		nomChoisi.Text = choisi.DisplayName
+		pseudo.Text = "@" .. choisi.Name
+		portrait.Image = "rbxthumb://type=AvatarHeadShot&id=" .. choisi.UserId .. "&w=150&h=150"
 	end
 	changer(1)
 	connecter(precedent.Activated, function() changer(-1) end)
@@ -10465,22 +10525,42 @@ end
 		return (s:reverse():gsub("(%d%d%d)", "%1 "):reverse():gsub("^ ", ""))
 	end
 
+	-- Cases à cocher : sans aucune case cochée, toutes les raretés sont affichées.
+	local filtre = {}
+	local dernier = nil
+
+	local casesRarete = {}
+
 	local function afficher(groupes)
-		local rang = 0
-		local function ligne(gauche, droite, couleur, gras)
+		for _, o in ipairs(liste:GetChildren()) do
+			if o:IsA("GuiObject") then o:Destroy() end
+		end
+		liste.CanvasPosition = Vector2.new()
+		local rang, somme, armes, inconnues = 0, 0, 0, 0
+		local tout = next(filtre) == nil
+
+		local function bande(hauteur, couleur, transparence)
 			rang = rang + 1
-			local l = texte(liste, {
-				Size = UDim2.new(1, -8, 0, gras and 20 or 17),
-				LayoutOrder = rang,
-				Text = gauche,
+			local f = cadre(liste, UDim2.new(), UDim2.new(1, -8, 0, hauteur), couleur, 8)
+			f.LayoutOrder = rang
+			f.BackgroundTransparency = transparence
+			return f
+		end
+
+		local function mot(parent, position, taille, contenu, couleur, police, alignement)
+			return texte(parent, {
+				Position = position,
+				Size = taille,
+				Text = contenu,
 				TextColor3 = couleur,
-				Font = gras and Enum.Font.GothamBlack or Enum.Font.Gotham,
+				Font = police or Enum.Font.Gotham,
+				TextXAlignment = alignement or Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 			})
-			texte(l, { Size = UDim2.fromScale(1, 1), Text = droite, TextColor3 = couleur, TextXAlignment = Enum.TextXAlignment.Right })
 		end
+
 		for _, r in ipairs(RARETES) do
-			local objets = groupes[r[1]]
+			local objets = (tout or filtre[r[1]]) and groupes[r[1]]
 			if objets then
 				-- Inestimables d'abord, valeurs inconnues à la fin.
 				local function poids(o)
@@ -10494,17 +10574,78 @@ end
 				local sousTotal = 0
 				for _, o in ipairs(objets) do
 					sousTotal = sousTotal + math.max(o.valeur or 0, 0) * o.nombre
+					armes = armes + o.nombre
+					if not o.valeur then inconnues = inconnues + 1 end
 				end
-				ligne(string.upper(r[1]) .. " (" .. #objets .. ")", milliers(sousTotal), r[2], true)
-				for _, o in ipairs(objets) do
-					local montant = "?"
+				somme = somme + sousTotal
+
+				local titre = bande(28, r[2], 0.84)
+				cadre(titre, UDim2.fromOffset(6, 6), UDim2.fromOffset(4, 16), r[2], 2)
+				mot(titre, UDim2.fromOffset(18, 0), UDim2.new(0.6, -18, 1, 0), string.upper(r[1]) .. "  ·  " .. #objets, r[2], Enum.Font.GothamBlack)
+				mot(titre, UDim2.new(0.6, 0, 0, 0), UDim2.new(0.4, -10, 1, 0), milliers(sousTotal), r[2], Enum.Font.GothamBlack, Enum.TextXAlignment.Right)
+
+				for i, o in ipairs(objets) do
+					local montant, couleur = "?", COL.MUET
 					if o.valeur then
-						montant = o.valeur < 0 and "Inestimable" or o.valeur == 0 and "<1" or milliers(o.valeur * o.nombre)
+						if o.valeur < 0 then
+							montant, couleur = "Inestimable", Color3.fromRGB(255, 205, 80)
+						elseif o.valeur == 0 then
+							montant = "<1"
+						else
+							montant, couleur = milliers(o.valeur * o.nombre), COL.BLANC
+						end
 					end
-					ligne(o.nom .. (o.nombre > 1 and "  x" .. o.nombre or ""), montant, COL.TEXTE)
+					local ligne = bande(22, FOND, i % 2 == 1 and 0.25 or 0.65)
+					local quantite = o.nombre > 1 and "   ×" .. o.nombre or ""
+					mot(ligne, UDim2.fromOffset(18, 0), UDim2.new(0.68, -18, 1, 0), o.nom .. quantite, COL.TEXTE)
+					mot(ligne, UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, -10, 1, 0), montant, couleur, Enum.Font.GothamBold, Enum.TextXAlignment.Right)
 				end
 			end
 		end
+		return somme, armes, inconnues
+	end
+
+	local function rafraichir()
+		if not dernier then return end
+		local somme, armes, inconnues = afficher(dernier.groupes)
+		titreTotal.Text = next(filtre) and "VALEUR DES RARETÉS COCHÉES" or "VALEUR TOTALE"
+		total.Text = milliers(somme)
+		nombreArmes.Text = armes .. " arme(s)"
+		nombreInconnues.Text = inconnues > 0 and (inconnues .. " sans valeur") or "toutes comptées"
+		for nom, case in pairs(casesRarete) do
+			local objets = dernier.groupes[nom]
+			case.Text = nom .. (objets and "  " .. #objets or "")
+		end
+		etat.Text = "Inventaire de " .. dernier.joueur .. dernier.note
+	end
+
+	local cases = creer("Frame", {
+		Position = UDim2.fromOffset(10, 150),
+		Size = UDim2.new(1, -20, 0, 54),
+		BackgroundTransparency = 1,
+	}, boite)
+	creer("UIGridLayout", {
+		CellSize = UDim2.new(0.2, -5, 0, 24),
+		CellPadding = UDim2.fromOffset(6, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, cases)
+	for i, r in ipairs(RARETES) do
+		local nom, couleur = r[1], r[2]
+		local case = bouton(nom, UDim2.new(), UDim2.new(), cases)
+		case.LayoutOrder = i
+		case.TextSize = 11
+		case.TextColor3 = couleur
+		case.BackgroundColor3 = FOND
+		case.AutoButtonColor = false
+		case:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0.5, 0)
+		contour(case, couleur, 0.55)
+		casesRarete[nom] = case
+		connecter(case.Activated, function()
+			filtre[nom] = not filtre[nom] or nil
+			case.BackgroundColor3 = filtre[nom] and couleur or FOND
+			case.TextColor3 = filtre[nom] and Color3.fromRGB(10, 14, 26) or couleur
+			rafraichir()
+		end)
 	end
 
 	connecter(calculer.Activated, function()
@@ -10513,10 +10654,14 @@ end
 		if not choisi then return end
 		occupe = true
 		local cible = choisi
-		for _, o in ipairs(liste:GetChildren()) do
-			if o:IsA("GuiObject") then o:Destroy() end
+		dernier = nil
+		afficher({})
+		calculer.Text = "Calcul…"
+		titreTotal.Text = "VALEUR TOTALE"
+		total.Text, nombreArmes.Text, nombreInconnues.Text = "—", "", ""
+		for nom, case in pairs(casesRarete) do
+			case.Text = nom
 		end
-		total.Text = "Valeur totale : —"
 		etat.Text = "Lecture de l'inventaire de " .. cible.Name .. "…"
 		lancerTache(function()
 			local ok, erreur = pcall(function()
@@ -10531,16 +10676,19 @@ end
 					armes = {}
 					DIAG.consigner("Valeur : catalogue des armes illisible")
 				end
-				local groupes, somme, inconnues = armesPossedees(brut, armes, chargerValeurs())
-				afficher(groupes)
-				total.Text = "Valeur totale : " .. milliers(somme)
-				etat.Text = cible.Name .. (inconnues > 0 and (" · " .. inconnues .. " arme(s) sans valeur, non comptée(s)") or " · toutes les armes comptées") .. (next(armes) == nil and " · liste des armes introuvable" or "")
+				dernier = {
+					groupes = armesPossedees(brut, armes, chargerValeurs()),
+					joueur = cible.Name,
+					note = next(armes) == nil and " · liste des armes introuvable" or "",
+				}
+				rafraichir()
 			end)
 			if not ok then
 				etat.Text = "Erreur pendant le calcul"
 				warn("[NAOXY HUB] valeur : " .. tostring(erreur))
 			end
 			occupe = false
+			calculer.Text = "Calculer"
 		end)
 	end)
 end)()
