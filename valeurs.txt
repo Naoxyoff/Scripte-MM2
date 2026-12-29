@@ -918,3 +918,15 @@ Yellow = 0
 
 [Unique]
 Corrupt = 230
+
+[Vintage]
+Blood = 8
+Ghost = 8
+Laser = 8
+America = 7
+Prince = 6
+Shadow = 6
+Phaser = 5
+Cowboy = 4
+Golden = 4
+Splitter = 3

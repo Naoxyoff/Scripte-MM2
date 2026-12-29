@@ -10122,7 +10122,7 @@ end
 
 	-- Tout en bas de la catégorie, sous la liste des joueurs.
 	section(page, "Valeur d'un inventaire").LayoutOrder = 900000
-	local boite = carte(page, 500)
+	local boite = carte(page, 548)
 	boite.LayoutOrder = 900001
 
 	local FOND, FOND_CLAIR = Color3.fromRGB(17, 26, 47), Color3.fromRGB(26, 38, 68)
@@ -10225,18 +10225,6 @@ end
 		TextSize = 11,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
-	local liste = creer("ScrollingFrame", {
-		Position = UDim2.fromOffset(10, 234),
-		Size = UDim2.new(1, -20, 1, -244),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = CYAN,
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	}, boite)
-	creer("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, liste)
-
 	local choisi = nil
 	local occupe = false
 
@@ -10278,8 +10266,10 @@ end
 
 	-- Une ligne sans rareté au-dessus d'elle ("*") vaut pour toutes les raretés et passe en premier.
 	local function ajouterValeurs(index, contenu)
-		local rarete = "*"
+		local rarete, lues = "*", 0
 		for ligne in string.gmatch(contenu or "", "[^\r\n]+") do
+			lues = lues + 1
+			if lues % 150 == 0 then task.wait() end
 			local section_ = string.match(ligne, "^%s*%[(.-)%]%s*$")
 			local nom, valeur = string.match(ligne, "^%s*([^#=][^=]-)%s*=%s*(%-?[%d%s,]+)$")
 			local nombre = valeur and tonumber((valeur:gsub("[%s,]", "")))
@@ -10295,13 +10285,19 @@ end
 		end
 	end
 
+	local valeursGardees, valeursHeure = nil, 0
+
 	local function chargerValeurs()
+		if valeursGardees and os.clock() - valeursHeure < 600 then return valeursGardees end
 		local index = {}
 		local ok, corps = pcall(function() return game:HttpGet(URL_VALEURS .. "?t=" .. tostring(os.time())) end)
 		if ok then ajouterValeurs(index, corps) end
 		pcall(function()
 			if isfile and readfile and isfile(FICHIER_LOCAL) then ajouterValeurs(index, readfile(FICHIER_LOCAL)) end
 		end)
+		if next(index) then
+			valeursGardees, valeursHeure = index, os.clock()
+		end
 		return index
 	end
 
@@ -10391,41 +10387,8 @@ end
 		return n
 	end
 
-	-- Chaque essai tourne dans son propre fil avec une limite de temps : aucun ne peut bloquer le suivant.
-	local function essayer(fonction, identite, limite)
-		local resultat, fini = nil, false
-		task.spawn(function()
-			local ok, r = pcall(function()
-				local changerIdentite = setthreadidentity or setidentity or set_thread_identity
-				if identite and changerIdentite then pcall(changerIdentite, identite) end
-				return fonction()
-			end)
-			if ok then resultat = r end
-			fini = true
-		end)
-		local debut = os.clock()
-		while not fini and os.clock() - debut < (limite or 4) do
-			task.wait(0.1)
-		end
-		return resultat
-	end
-
-	-- Dernier recours : retrouver la liste que le jeu garde déjà en mémoire.
-	local function chercherEnMemoire(ids)
-		if not getgc then return nil end
-		local meilleur, score = nil, 0
-		for i, t in ipairs(getgc(true)) do
-			if type(t) == "table" then
-				local n = reconnues(t, ids)
-				if n > score then
-					meilleur, score = t, n
-				end
-			end
-			if i % 4000 == 0 then task.wait() end
-		end
-		return meilleur
-	end
-
+	-- Liste des armes : demandée au serveur, sinon lue dans le module du jeu. Sans changer l'identité
+	-- du script ni fouiller la mémoire.
 	local function catalogue(brut)
 		local ids = {}
 		for k, v in pairs(brut.Weapons.Owned) do
@@ -10434,39 +10397,37 @@ end
 			if id then ids[#ids + 1] = id end
 		end
 		if reconnues(catalogueConnu, ids) > 0 then return catalogueConnu end
-
-		local function module()
-			local sync = require(RS.Database.Sync)
-			return sync.Weapons or sync.Item
-		end
-		local methodes = {
-			{
-				"serveur",
-				function() return essayer(function() return RS:FindFirstChild("GetSyncData", true):InvokeServer("Item") end) end,
-			},
-			{ "module", function() return essayer(module, 2) end },
-			{ "module direct", function() return essayer(module) end },
-			{
-				"sous-module",
-				function()
-					return essayer(function()
-						local dossier = RS.Database.Sync
-						return require(dossier:FindFirstChild("Item") or dossier:FindFirstChild("Weapons"))
-					end, 2)
-				end,
-			},
-			{ "mémoire", function() return essayer(function() return chercherEnMemoire(ids) end, nil, 15) end },
-		}
-		for _, methode in ipairs(methodes) do
-			etat.Text = "Lecture de la liste des armes (" .. methode[1] .. ")…"
-			local liste = methode[2]()
-			if reconnues(liste, ids) > 0 then
-				catalogueConnu = liste
-				DIAG.consigner("Valeur : liste des armes lue par « " .. methode[1] .. " »")
-				return liste
+		etat.Text = "Lecture de la liste des armes…"
+		local distant = RS:FindFirstChild("GetSyncData", true)
+		local liste = distant and appeler(distant, "Item")
+		if reconnues(liste, ids) == 0 then
+			local fini = false
+			task.spawn(function()
+				pcall(function()
+					local sync = require(RS.Database.Sync)
+					liste = sync.Weapons or sync.Item
+				end)
+				fini = true
+			end)
+			local debut = os.clock()
+			while not fini and os.clock() - debut < 5 do
+				task.wait(0.1)
 			end
 		end
-		return nil
+		if reconnues(liste, ids) == 0 then return nil end
+		catalogueConnu = liste
+		return liste
+	end
+
+	-- Sans liste du serveur : la rareté vient de valeurs.txt, si le nom n'y existe que dans une seule.
+	local function rareteDuFichier(index, base)
+		local seule, nombre = nil, 0
+		for rarete, noms in pairs(index) do
+			if rarete ~= "*" and noms[base] then
+				seule, nombre = rarete, nombre + 1
+			end
+		end
+		if nombre == 1 then return seule end
 	end
 
 	local function armesPossedees(brut, armes, index)
@@ -10493,7 +10454,9 @@ end
 				if not string.find(string.lower(nom), "chroma", 1, true) then nom = "Chroma " .. nom end
 			end
 			-- Le type et l'année viennent de la fiche du jeu, sinon de l'identifiant ("Candy_G_2026").
+			if not info then nom = (code:gsub("_[KG]_%d%d%d%d$", ""):gsub("_[KG]$", ""):gsub("_%d%d%d%d$", ""):gsub("_", " ")) end
 			local base, genre, annee = decomposer(nom)
+			if not info then origine = rareteDuFichier(index, base) or "Autre" end
 			local type_ = info and string.lower(tostring(info.ItemType))
 			if type_ == "gun" or type_ == "knife" then
 				genre = type_
@@ -10531,34 +10494,63 @@ end
 
 	local casesRarete = {}
 
+	local PAR_PAGE, HAUT_LIGNE = 12, 23
+	local entrees, pageActuelle = {}, 1
+	local OR = Color3.fromRGB(255, 205, 80)
+
+	local lignes = {}
+	for i = 1, PAR_PAGE do
+		local fond = cadre(boite, UDim2.fromOffset(10, 234 + (i - 1) * HAUT_LIGNE), UDim2.new(1, -20, 0, HAUT_LIGNE - 2), FOND, 7)
+		fond.Visible = false
+		local marque = cadre(fond, UDim2.fromOffset(6, 4), UDim2.fromOffset(4, 13), FOND, 2)
+		local gauche = texte(fond, { Position = UDim2.fromOffset(18, 0), Size = UDim2.new(0.68, -18, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
+		local droite = texte(fond, {
+			Position = UDim2.new(0.68, 0, 0, 0),
+			Size = UDim2.new(0.32, -10, 1, 0),
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Right,
+		})
+		lignes[i] = { fond = fond, marque = marque, gauche = gauche, droite = droite }
+	end
+
+	local avant = bouton("‹", UDim2.new(0.5, -96, 0, 514), UDim2.fromOffset(34, 26), boite)
+	local apres = bouton("›", UDim2.new(0.5, 62, 0, 514), UDim2.fromOffset(34, 26), boite)
+	local numero = texte(boite, {
+		Position = UDim2.new(0.5, -60, 0, 514),
+		Size = UDim2.fromOffset(120, 26),
+		TextColor3 = COL.MUET,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+
+	local function montrerPage(voulue)
+		local pagesTotal = math.max(1, math.ceil(#entrees / PAR_PAGE))
+		pageActuelle = math.clamp(voulue, 1, pagesTotal)
+		for i, l in ipairs(lignes) do
+			local e = entrees[(pageActuelle - 1) * PAR_PAGE + i]
+			l.fond.Visible = e ~= nil
+			if e then
+				l.fond.BackgroundColor3 = e.titre and e.couleur or FOND
+				l.fond.BackgroundTransparency = e.titre and 0.84 or (i % 2 == 1 and 0.25 or 0.65)
+				l.marque.Visible = e.titre == true
+				l.marque.BackgroundColor3 = e.couleur
+				l.gauche.Text = e.gauche
+				l.gauche.TextColor3 = e.titre and e.couleur or COL.TEXTE
+				l.gauche.Font = e.titre and Enum.Font.GothamBlack or Enum.Font.Gotham
+				l.droite.Text = e.droite
+				l.droite.TextColor3 = e.couleur
+			end
+		end
+		numero.Text = #entrees > 0 and ("Page " .. pageActuelle .. " / " .. pagesTotal) or ""
+		avant.Visible, apres.Visible = pagesTotal > 1, pagesTotal > 1
+	end
+	montrerPage(1)
+	connecter(avant.Activated, function() montrerPage(pageActuelle - 1) end)
+	connecter(apres.Activated, function() montrerPage(pageActuelle + 1) end)
+
 	local function afficher(groupes)
-		for _, o in ipairs(liste:GetChildren()) do
-			if o:IsA("GuiObject") then o:Destroy() end
-		end
-		liste.CanvasPosition = Vector2.new()
-		local rang, somme, armes, inconnues = 0, 0, 0, 0
+		entrees = {}
+		local somme, armes, inconnues = 0, 0, 0
 		local tout = next(filtre) == nil
-
-		local function bande(hauteur, couleur, transparence)
-			rang = rang + 1
-			local f = cadre(liste, UDim2.new(), UDim2.new(1, -8, 0, hauteur), couleur, 8)
-			f.LayoutOrder = rang
-			f.BackgroundTransparency = transparence
-			return f
-		end
-
-		local function mot(parent, position, taille, contenu, couleur, police, alignement)
-			return texte(parent, {
-				Position = position,
-				Size = taille,
-				Text = contenu,
-				TextColor3 = couleur,
-				Font = police or Enum.Font.Gotham,
-				TextXAlignment = alignement or Enum.TextXAlignment.Left,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			})
-		end
-
 		for _, r in ipairs(RARETES) do
 			local objets = (tout or filtre[r[1]]) and groupes[r[1]]
 			if objets then
@@ -10578,30 +10570,25 @@ end
 					if not o.valeur then inconnues = inconnues + 1 end
 				end
 				somme = somme + sousTotal
+				entrees[#entrees + 1] = { titre = true, gauche = string.upper(r[1]) .. "  ·  " .. #objets, droite = milliers(sousTotal), couleur = r[2] }
 
-				local titre = bande(28, r[2], 0.84)
-				cadre(titre, UDim2.fromOffset(6, 6), UDim2.fromOffset(4, 16), r[2], 2)
-				mot(titre, UDim2.fromOffset(18, 0), UDim2.new(0.6, -18, 1, 0), string.upper(r[1]) .. "  ·  " .. #objets, r[2], Enum.Font.GothamBlack)
-				mot(titre, UDim2.new(0.6, 0, 0, 0), UDim2.new(0.4, -10, 1, 0), milliers(sousTotal), r[2], Enum.Font.GothamBlack, Enum.TextXAlignment.Right)
-
-				for i, o in ipairs(objets) do
+				for _, o in ipairs(objets) do
 					local montant, couleur = "?", COL.MUET
 					if o.valeur then
 						if o.valeur < 0 then
-							montant, couleur = "Inestimable", Color3.fromRGB(255, 205, 80)
+							montant, couleur = "Inestimable", OR
 						elseif o.valeur == 0 then
 							montant = "<1"
 						else
 							montant, couleur = milliers(o.valeur * o.nombre), COL.BLANC
 						end
 					end
-					local ligne = bande(22, FOND, i % 2 == 1 and 0.25 or 0.65)
 					local quantite = o.nombre > 1 and "   ×" .. o.nombre or ""
-					mot(ligne, UDim2.fromOffset(18, 0), UDim2.new(0.68, -18, 1, 0), o.nom .. quantite, COL.TEXTE)
-					mot(ligne, UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, -10, 1, 0), montant, couleur, Enum.Font.GothamBold, Enum.TextXAlignment.Right)
+					entrees[#entrees + 1] = { gauche = o.nom .. quantite, droite = montant, couleur = couleur }
 				end
 			end
 		end
+		montrerPage(1)
 		return somme, armes, inconnues
 	end
 
@@ -10674,12 +10661,12 @@ end
 				local armes = catalogue(brut)
 				if not armes then
 					armes = {}
-					DIAG.consigner("Valeur : catalogue des armes illisible")
+					DIAG.consigner("Valeur : liste des armes non fournie par le serveur")
 				end
 				dernier = {
 					groupes = armesPossedees(brut, armes, chargerValeurs()),
 					joueur = cible.Name,
-					note = next(armes) == nil and " · liste des armes introuvable" or "",
+					note = next(armes) == nil and " · noms approximatifs (liste des armes indisponible)" or "",
 				}
 				rafraichir()
 			end)
