@@ -10279,7 +10279,7 @@ end
 				local base, genre, annee = decomposer(nom)
 				ranger(index, rarete, base, genre, annee, nombre)
 				-- "Rainbow Gun" doit aussi répondre pour l'arme "Rainbow" de type pistolet.
-				local court, fin = string.match(nom, "^(.-)%s+(%a+)$")
+				local court, fin = string.match((nom:gsub("%s*%(%d%d%d%d%)", "")), "^(.-)%s+(%a+)$")
 				if fin == "Gun" or fin == "Knife" then ranger(index, rarete, cle(court), string.lower(fin), annee, nombre) end
 			end
 		end
@@ -10321,14 +10321,23 @@ end
 		local directe = index["*"] and choisirFiche(index["*"][base], genre, annee)
 		if directe then return directe end
 		if index[rarete] and index[rarete][base] then return choisirFiche(index[rarete][base], genre, annee) end
-		-- Rareté absente du fichier (Noël, Halloween…) : seulement si le nom n'existe que dans une seule.
-		local seule, nombre = nil, 0
-		for _, noms in pairs(index) do
+		-- Rareté absente du fichier (Noël, Halloween…) : la section qui a ce nom avec la même année,
+		-- sinon seulement si le nom n'existe que dans une seule section.
+		local seule, nombre, rareteSeule = nil, 0, nil
+		local datee, datees, rareteDatee = nil, 0, nil
+		for r, noms in pairs(index) do
 			if noms[base] then
-				seule, nombre = noms[base], nombre + 1
+				seule, nombre, rareteSeule = noms[base], nombre + 1, r
+				for _, f in ipairs(noms[base]) do
+					if annee and f.annee == annee and (not f.genre or not genre or f.genre == genre) then
+						datee, datees, rareteDatee = noms[base], datees + 1, r
+						break
+					end
+				end
 			end
 		end
-		if nombre == 1 then return choisirFiche(seule, genre, annee) end
+		if datees == 1 then return choisirFiche(datee, genre, annee), rareteDatee end
+		if nombre == 1 then return choisirFiche(seule, genre, annee), rareteSeule end
 	end
 
 	local function possede(brut)
@@ -10376,7 +10385,22 @@ end
 
 	local catalogueConnu = nil
 
-	-- Nombre d'armes de l'inventaire que cette table sait nommer : sert à reconnaître la bonne liste.
+	-- Les noms des armes viennent d'un fichier (armes.txt), fabriqué une fois à part. Le calculateur ne
+	-- charge aucun module du jeu : le faire cassait l'interface de MM2 après un reset.
+	local URL_ARMES = "https://raw.githubusercontent.com/Naoxyoff/Scripte-MM2/main/armes.txt"
+
+	local function ajouterArmes(liste, contenu)
+		local lues = 0
+		for ligne in string.gmatch(contenu or "", "[^\r\n]+") do
+			local id, nom, rarete, genre, annee, chroma = string.match(ligne, "^([^|]+)|([^|]+)|([^|]*)|([^|]*)|([^|]*)|([01])$")
+			if id then
+				liste[id] = { ItemName = nom, Rarity = rarete ~= "" and rarete or nil, ItemType = genre, Year = annee, Chroma = chroma == "1" }
+			end
+			lues = lues + 1
+			if lues % 200 == 0 then task.wait() end
+		end
+	end
+
 	local function reconnues(liste, ids)
 		if type(liste) ~= "table" then return 0 end
 		local n = 0
@@ -10387,8 +10411,98 @@ end
 		return n
 	end
 
-	-- Liste des armes : demandée au serveur, sinon lue dans le module du jeu. Sans changer l'identité
-	-- du script ni fouiller la mémoire.
+	-- Lit la liste que le jeu garde déjà en mémoire : rien n'est chargé ni modifié. Fait une pause
+	-- régulièrement pour ne pas figer le jeu.
+	local function chercherEnMemoire(ids)
+		if not getgc then return nil end
+		local meilleur, score = nil, 0
+		for i, t in ipairs(getgc(true)) do
+			if type(t) == "table" then
+				local n = reconnues(t, ids)
+				if n > score then
+					meilleur, score = t, n
+				end
+			end
+			if i % 1500 == 0 then task.wait() end
+		end
+		return meilleur
+	end
+
+	-- La liste trouvée est enregistrée : la mémoire n'est fouillée qu'une fois.
+	local function enregistrerArmes(liste)
+		if not writefile then return end
+		local lignes = {}
+		local function propre(v) return (tostring(v or ""):gsub("[|\r\n]", " ")) end
+		for id, e in pairs(liste) do
+			if type(e) == "table" and rawget(e, "ItemName") then
+				lignes[#lignes + 1] = table.concat({
+					propre(id),
+					propre(rawget(e, "ItemName")),
+					propre(rawget(e, "Rarity")),
+					propre(rawget(e, "ItemType")),
+					propre(rawget(e, "Year")),
+					rawget(e, "Chroma") and "1" or "0",
+				}, "|")
+			end
+		end
+		pcall(writefile, "naoxy_armes.txt", table.concat(lignes, "\n"))
+	end
+
+	local function essayer(fonction, identite, limite)
+		local resultat, fini = nil, false
+		task.spawn(function()
+			local ok, r = pcall(function()
+				local changer = setthreadidentity or setidentity or set_thread_identity
+				if identite then
+					-- Jamais de chargement avec l'identité de l'exécuteur : il échoue et casse MM2.
+					if not changer then return nil end
+					changer(identite)
+				end
+				return fonction()
+			end)
+			if ok then resultat = r end
+			fini = true
+		end)
+		local debut = os.clock()
+		while not fini and os.clock() - debut < (limite or 4) do
+			task.wait(0.1)
+		end
+		return resultat
+	end
+
+	-- Les mêmes méthodes, dans le même ordre, que la version qui calculait tout.
+	local function lireListe(ids)
+		local methodes = {
+			{ "serveur", function()
+				return essayer(function() return RS:FindFirstChild("GetSyncData", true):InvokeServer("Item") end)
+			end },
+			{ "module", function()
+				return essayer(function()
+					local sync = require(RS.Database.Sync)
+					return sync.Weapons or sync.Item
+				end, 2)
+			end },
+			{ "sous-module", function()
+				return essayer(function()
+					local dossier = RS.Database.Sync
+					return require(dossier:FindFirstChild("Item") or dossier:FindFirstChild("Weapons"))
+				end, 2)
+			end },
+			{ "mémoire", function()
+				return essayer(function() return chercherEnMemoire(ids) end, nil, 15)
+			end },
+		}
+		for _, methode in ipairs(methodes) do
+			etat.Text = "Lecture de la liste des armes (" .. methode[1] .. ")…"
+			local liste = methode[2]()
+			if reconnues(liste, ids) > 0 then
+				DIAG.consigner("Valeur : liste des armes lue par « " .. methode[1] .. " »")
+				return liste
+			end
+		end
+		return nil
+	end
+
 	local function catalogue(brut)
 		local ids = {}
 		for k, v in pairs(brut.Weapons.Owned) do
@@ -10398,20 +10512,21 @@ end
 		end
 		if reconnues(catalogueConnu, ids) > 0 then return catalogueConnu end
 		etat.Text = "Lecture de la liste des armes…"
-		local distant = RS:FindFirstChild("GetSyncData", true)
-		local liste = distant and appeler(distant, "Item")
+		local liste = {}
+		local ok, corps = pcall(function() return game:HttpGet(URL_ARMES .. "?t=" .. tostring(os.time())) end)
+		if ok then ajouterArmes(liste, corps) end
+		pcall(function()
+			if isfile and readfile and isfile("naoxy_armes.txt") then ajouterArmes(liste, readfile("naoxy_armes.txt")) end
+		end)
+		-- Le jeu n'est lu que s'il n'y a aucune liste enregistrée : charger son module fait
+		-- réapparaître son HUD après un reset.
 		if reconnues(liste, ids) == 0 then
-			local fini = false
-			task.spawn(function()
-				pcall(function()
-					local sync = require(RS.Database.Sync)
-					liste = sync.Weapons or sync.Item
-				end)
-				fini = true
-			end)
-			local debut = os.clock()
-			while not fini and os.clock() - debut < 5 do
-				task.wait(0.1)
+			local lue = lireListe(ids)
+			if lue then
+				for id, fiche in pairs(lue) do
+					liste[id] = fiche
+				end
+				pcall(enregistrerArmes, liste)
 			end
 		end
 		if reconnues(liste, ids) == 0 then return nil end
@@ -10428,6 +10543,29 @@ end
 			end
 		end
 		if nombre == 1 then return seule end
+	end
+
+	-- Sans armes.txt, on part de l'identifiant du jeu : "LugerChroma", "AduriteGun", "Eternal2"…
+	local function devinerNom(index, nom)
+		if string.find(nom, "Chroma%f[^a-z]") then -- pas "Chromatic"
+			local reste = (nom:gsub("%s*Chroma%s*", ""))
+			return "Chroma " .. reste, "Chroma"
+		end
+		local essais = { nom, (nom:gsub("^The", "")) }
+		local court, genre = string.match(nom, "^(.-)%s*(Gun)$")
+		if not court then
+			court, genre = string.match(nom, "^(.-)%s*(Knife)$")
+		end
+		if court and court ~= "" then essais[#essais + 1] = court .. " (" .. genre .. ")" end
+		local debut, rang = string.match(nom, "^(%a+)([234])$")
+		if debut then essais[#essais + 1] = debut .. " " .. ({ ["2"] = "II", ["3"] = "III", ["4"] = "IV" })[rang] end
+		local avant, an = string.match(nom, "^(%a+)(20%d%d)$")
+		if avant then essais[#essais + 1] = avant .. " (" .. an .. ")" end
+		for _, essai in ipairs(essais) do
+			local rarete = rareteDuFichier(index, (decomposer(essai)))
+			if rarete then return essai, rarete end
+		end
+		return nom, nil
 	end
 
 	local function armesPossedees(brut, armes, index)
@@ -10455,8 +10593,12 @@ end
 			end
 			-- Le type et l'année viennent de la fiche du jeu, sinon de l'identifiant ("Candy_G_2026").
 			if not info then nom = (code:gsub("_[KG]_%d%d%d%d$", ""):gsub("_[KG]$", ""):gsub("_%d%d%d%d$", ""):gsub("_", " ")) end
+			if not info then
+				local rarete
+				nom, rarete = devinerNom(index, nom)
+				origine = rarete or "Autre"
+			end
 			local base, genre, annee = decomposer(nom)
-			if not info then origine = rareteDuFichier(index, base) or "Autre" end
 			local type_ = info and string.lower(tostring(info.ItemType))
 			if type_ == "gun" or type_ == "knife" then
 				genre = type_
@@ -10466,10 +10608,16 @@ end
 					or nil
 			end
 			annee = annee or string.match(tostring(info and info.Year or ""), "%d%d%d%d") or string.match(code, "_(20%d%d)")
-			local valeur = trouverValeur(index, origine, base, genre, annee)
+			local valeur, trouvee = trouverValeur(index, origine, base, genre, annee)
 			local rarete = "Autre"
 			for _, r in ipairs(RARETES) do
 				if r[1] == origine then rarete = origine end
+			end
+			-- Rareté propre à un événement : on range l'arme là où son prix a été trouvé.
+			if rarete == "Autre" and valeur and trouvee then
+				for _, r in ipairs(RARETES) do
+					if r[1] == trouvee then rarete = trouvee end
+				end
 			end
 			if not valeur then
 				inconnues = inconnues + 1
@@ -10661,12 +10809,12 @@ end
 				local armes = catalogue(brut)
 				if not armes then
 					armes = {}
-					DIAG.consigner("Valeur : liste des armes non fournie par le serveur")
+					DIAG.consigner("Valeur : liste des armes introuvable")
 				end
 				dernier = {
 					groupes = armesPossedees(brut, armes, chargerValeurs()),
 					joueur = cible.Name,
-					note = next(armes) == nil and " · noms approximatifs (liste des armes indisponible)" or "",
+					note = next(armes) == nil and " · noms approximatifs (liste des armes introuvable)" or "",
 				}
 				rafraichir()
 			end)
