@@ -21,17 +21,29 @@ if type(connexionsGlobales) ~= "table" then
 end
 
 local coutLignes = {}
-local function connecter(signal, rappel)
-	if scriptFerme then return { Connected = false, Disconnect = function() end } end
-	local ligne = debug.info(rappel, "l")
-	local connexion = signal:Connect(function(...)
-		if scriptFerme or not chargementTermine or environnementGlobal.__TENEBRES_FERMER == true then return end
-		local t0 = os.clock()
-		rappel(...)
-		coutLignes[ligne] = (coutLignes[ligne] or 0) + os.clock() - t0
-	end)
-	connexionsGlobales[connexion] = true
-	return connexion
+local connecter
+do
+	local ajouts = 0
+	function connecter(signal, rappel)
+		if scriptFerme then return { Connected = false, Disconnect = function() end } end
+		local ligne = debug.info(rappel, "l")
+		local connexion = signal:Connect(function(...)
+			if scriptFerme or not chargementTermine or environnementGlobal.__TENEBRES_FERMER == true then return end
+			local t0 = os.clock()
+			rappel(...)
+			coutLignes[ligne] = (coutLignes[ligne] or 0) + os.clock() - t0
+		end)
+		connexionsGlobales[connexion] = true
+		-- Les connexions coupées (joueur parti, personnage détruit) ne doivent pas rester en mémoire.
+		ajouts = ajouts + 1
+		if ajouts >= 200 then
+			ajouts = 0
+			for ancienne in pairs(connexionsGlobales) do
+				if not ancienne.Connected then connexionsGlobales[ancienne] = nil end
+			end
+		end
+		return connexion
+	end
 end
 
 local function attendreChargement()
@@ -377,7 +389,7 @@ do
 		if not info then return end
 		if infoAttendue and info ~= infoAttendue then return end
 		for _, c in ipairs(info.conns) do
-			c:Disconnect()
+			deconnecter(c)
 		end
 		for p, original in pairs(info.parts) do
 			if p.Parent then p.CanCollide = original end
@@ -6536,6 +6548,14 @@ local function construireAutoFarm()
 		table.clear(ajoutsEnFile)
 		traitementAjouts = false
 		constructionIndex = false
+		-- Sans suivi des suppressions, les pièces mémorisées deviendraient des restes : on repart de zéro.
+		table.clear(piecesConnues)
+		table.clear(piecesListe)
+		table.clear(avaitTI)
+		table.clear(touchTransmitterPresent)
+		table.clear(farmCfg.enAttente)
+		farmCfg.dansListe = nil
+		piecesVivantes = 0
 	end
 
 	local function connecterIndexWorkspace()
@@ -10448,18 +10468,10 @@ end
 		pcall(writefile, "naoxy_armes.txt", table.concat(lignes, "\n"))
 	end
 
-	local function essayer(fonction, identite, limite)
+	local function essayer(fonction, limite)
 		local resultat, fini = nil, false
 		task.spawn(function()
-			local ok, r = pcall(function()
-				local changer = setthreadidentity or setidentity or set_thread_identity
-				if identite then
-					-- Jamais de chargement avec l'identité de l'exécuteur : il échoue et casse MM2.
-					if not changer then return nil end
-					changer(identite)
-				end
-				return fonction()
-			end)
+			local ok, r = pcall(fonction)
 			if ok then resultat = r end
 			fini = true
 		end)
@@ -10470,26 +10482,24 @@ end
 		return resultat
 	end
 
-	-- Les mêmes méthodes, dans le même ordre, que la version qui calculait tout.
+	-- Les modules du jeu ne sont jamais chargés : cela modifiait l'interface de MM2. Seule une copie l'est.
 	local function lireListe(ids)
 		local methodes = {
 			{ "serveur", function()
 				return essayer(function() return RS:FindFirstChild("GetSyncData", true):InvokeServer("Item") end)
 			end },
-			{ "module", function()
+			{ "copie", function()
+				local changer = setthreadidentity or setidentity or set_thread_identity
+				if not changer then return nil end
 				return essayer(function()
-					local sync = require(RS.Database.Sync)
+					changer(2)
+					local copie = RS.Database:Clone()
+					local sync = require(copie.Sync)
 					return sync.Weapons or sync.Item
-				end, 2)
-			end },
-			{ "sous-module", function()
-				return essayer(function()
-					local dossier = RS.Database.Sync
-					return require(dossier:FindFirstChild("Item") or dossier:FindFirstChild("Weapons"))
-				end, 2)
+				end, 6)
 			end },
 			{ "mémoire", function()
-				return essayer(function() return chercherEnMemoire(ids) end, nil, 15)
+				return essayer(function() return chercherEnMemoire(ids) end, 15)
 			end },
 		}
 		for _, methode in ipairs(methodes) do
@@ -10518,8 +10528,7 @@ end
 		pcall(function()
 			if isfile and readfile and isfile("naoxy_armes.txt") then ajouterArmes(liste, readfile("naoxy_armes.txt")) end
 		end)
-		-- Le jeu n'est lu que s'il n'y a aucune liste enregistrée : charger son module fait
-		-- réapparaître son HUD après un reset.
+		-- Liste lue seulement s'il n'y en a aucune d'enregistrée.
 		if reconnues(liste, ids) == 0 then
 			local lue = lireListe(ids)
 			if lue then
