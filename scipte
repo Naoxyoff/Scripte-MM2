@@ -10174,28 +10174,13 @@ end
 		return b
 	end
 
-	-- Joueur choisi : portrait, pseudo, flèches et bouton de calcul.
+	-- Joueur choisi : pseudo, flèches et bouton de calcul.
 	local entete = cadre(boite, UDim2.fromOffset(10, 10), UDim2.new(1, -20, 0, 60), FOND, 12)
-	local portrait = creer("ImageLabel", {
-		Position = UDim2.fromOffset(8, 7),
-		Size = UDim2.fromOffset(46, 46),
-		BackgroundColor3 = FOND_CLAIR,
-		BorderSizePixel = 0,
-	}, entete)
-	pilule(portrait)
-	contour(portrait, CYAN, 0.35)
-	local nomChoisi = texte(entete, {
-		Position = UDim2.fromOffset(64, 12),
-		Size = UDim2.new(1, -262, 0, 20),
+	local pseudo = texte(entete, {
+		Position = UDim2.fromOffset(16, 20),
+		Size = UDim2.new(1, -214, 0, 20),
 		Font = Enum.Font.GothamBlack,
 		TextSize = 15,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	})
-	local pseudo = texte(entete, {
-		Position = UDim2.fromOffset(64, 32),
-		Size = UDim2.new(1, -262, 0, 16),
-		TextColor3 = COL.MUET,
-		TextSize = 11,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	local precedent = bouton("‹", UDim2.new(1, -190, 0, 13), UDim2.fromOffset(34, 34), entete)
@@ -10253,9 +10238,7 @@ end
 		local rang = table.find(joueurs, choisi) or 1
 		choisi = joueurs[(rang - 1 + pas) % #joueurs + 1]
 		if not choisi then return end
-		nomChoisi.Text = choisi.DisplayName
-		pseudo.Text = "@" .. choisi.Name
-		portrait.Image = "rbxthumb://type=AvatarHeadShot&id=" .. choisi.UserId .. "&w=150&h=150"
+		pseudo.Text = choisi.Name
 	end
 	changer(1)
 	connecter(precedent.Activated, function() changer(-1) end)
